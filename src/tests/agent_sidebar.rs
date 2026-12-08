@@ -12,11 +12,10 @@
 use gpui::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::views::{click, read, redraw, window};
-use crate::app::{Handled, Session, SiskinApp};
-use crate::domain::SessionState;
-use crate::domain::ShellKind;
-use crate::domain::agent_sidebar::EntryStatus;
-use crate::domain::shell_marks::{Osc133Mark, ShellMark};
+use crate::app::{AgentPanelTab, Handled, Session, SiskinApp};
+use crate::domain::agent_sidebar::{EntryStatus, derive_entry};
+use crate::domain::shell_marks::{CommandLog, Osc133Mark, ShellMark};
+use crate::domain::{SessionSpec, SessionState, ShellKind};
 
 fn app(cx: &mut TestAppContext) -> Entity<SiskinApp> {
     cx.new(SiskinApp::new)
@@ -74,17 +73,17 @@ fn two_sessions(app: &mut SiskinApp) -> (u64, u64) {
 fn toggle_sidebar_via_shortcut(cx: &mut TestAppContext) {
     let app = app(cx);
     app.update(cx, |app, _| {
-        assert!(!app.agent_sidebar_open());
+        assert!(!app.agent_panel_open());
         assert!(matches!(
-            app.handle_key(&press("ctrl-shift-a")),
+            app.handle_key(&press("ctrl-shift-i")),
             Some(Handled::Redraw)
         ));
-        assert!(app.agent_sidebar_open());
+        assert!(app.agent_panel_open());
         assert!(matches!(
-            app.handle_key(&press("ctrl-shift-a")),
+            app.handle_key(&press("ctrl-shift-i")),
             Some(Handled::Redraw)
         ));
-        assert!(!app.agent_sidebar_open());
+        assert!(!app.agent_panel_open());
     });
 }
 
@@ -147,11 +146,10 @@ fn focusing_an_unknown_session_is_a_noop(cx: &mut TestAppContext) {
 fn sidebar_opens_closes_and_click_focuses_entries(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     redraw(cx);
-    assert!(!read(&view, cx, |app| app.agent_sidebar_open()));
+    assert!(!read(&view, cx, |app| app.agent_panel_open()));
     assert!(cx.debug_bounds("agent-sidebar").is_none());
-    cx.simulate_keystrokes("ctrl-shift-a");
-    assert!(read(&view, cx, |app| app.agent_sidebar_open()));
-    redraw(cx);
+    click(cx, "toggle-agent-sidebar");
+    assert!(read(&view, cx, |app| app.agent_panel_open()));
     assert!(cx.debug_bounds("agent-sidebar").is_some());
     // 第二个会话直接建（不派生 PTY），失败徽章与点击链路照常用。
     let second = view.update(cx, |app, _| {
@@ -172,6 +170,7 @@ fn sidebar_opens_closes_and_click_focuses_entries(cx: &mut TestAppContext) {
         app.agent_sidebar_cache.dirty = true;
         id
     });
+    click(cx, "agent-tab-tasks");
     redraw(cx);
     assert!(
         cx.debug_bounds(leak_selector(&format!("agent-entry-{second}")))
@@ -188,9 +187,100 @@ fn sidebar_opens_closes_and_click_focuses_entries(cx: &mut TestAppContext) {
     assert_eq!(read(&view, cx, |app| app.active_pane), second);
     // 头部关闭按钮与 tab 栏开关都走同一开关。
     click(cx, "close-agent-sidebar");
-    assert!(!read(&view, cx, |app| app.agent_sidebar_open()));
+    assert!(!read(&view, cx, |app| app.agent_panel_open()));
     assert!(cx.debug_bounds("agent-sidebar").is_none());
     click(cx, "toggle-agent-sidebar");
-    assert!(read(&view, cx, |app| app.agent_sidebar_open()));
+    assert!(read(&view, cx, |app| app.agent_panel_open()));
     assert!(cx.debug_bounds("agent-sidebar").is_some());
+}
+
+/// 端到端：真实 PTY 里 `bash -c 'exec -a claude sleep 2'` 把 pid 换成
+/// argv[0]=claude 的进程，`refresh_agent_sidebar` 过一次 `/proc` 就应
+/// 认出它，条目带上 agent 名；普通 shell 会话不会被误标。
+#[gpui::test]
+fn agent_cli_in_a_real_pty_marks_its_entry(cx: &mut TestAppContext) {
+    let app = app(cx);
+    let (sender, _receiver) = async_channel::unbounded();
+    let id = app.update(cx, |app, _| {
+        let id = app.sessions.next_id();
+        let mut session = Session::starting(id, "Claude 会话", ShellKind::Bash);
+        let spec = SessionSpec::command(
+            "test",
+            std::path::PathBuf::from("/bin/bash"),
+            vec!["-c".into(), "exec -a claude sleep 2".into()],
+        );
+        session
+            .spawn_spec(&spec, sender, 0)
+            .expect("测试环境必须能派生 PTY");
+        session.state = SessionState::Running;
+        app.sessions.add(session);
+        id
+    });
+    // exec 换成 claude 要几毫秒：睡眠给子进程就位的时间，再看结果。
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    app.update(cx, |app, _| {
+        app.refresh_agent_sidebar();
+        assert_eq!(app.agent_sidebar_cache.agents.len(), 1);
+        let entry = app
+            .agent_sidebar_cache
+            .entries
+            .iter()
+            .find(|entry| entry.session_id == id)
+            .expect("新会话应有一条条目");
+        assert_eq!(entry.agent.as_deref(), Some("claude"));
+        // 默认会话没派生 PTY：扫不到 pid，agent 保持 None。
+        let plain = app
+            .agent_sidebar_cache
+            .entries
+            .iter()
+            .find(|entry| entry.session_id != id)
+            .expect("默认会话应有一条条目");
+        assert!(plain.agent.is_none());
+    });
+}
+
+/// 渲染：认出的会话显示 Agent 徽章，没认出的不显示；徽章与 OSC 133
+/// 的 shell 状态并存，不互相顶掉。
+#[gpui::test]
+fn agent_badge_appears_only_for_recognized_agent(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    view.update(cx, |app, _| {
+        app.agent_panel_set_open(true);
+        app.select_agent_panel_tab(AgentPanelTab::Tasks);
+        let now = std::time::Instant::now();
+        let log = CommandLog::new();
+        // 冻结缓存：before render 的节流刷新会把条目重算掉。
+        app.agent_sidebar_cache.dirty = false;
+        app.agent_sidebar_cache.refreshed = now;
+        app.agent_sidebar_cache.entries = vec![
+            derive_entry(
+                7,
+                "跑着 claude".into(),
+                &SessionState::Running,
+                &log,
+                Some("claude".to_string()),
+                now,
+            ),
+            derive_entry(
+                8,
+                "普通 shell".into(),
+                &SessionState::Running,
+                &log,
+                None,
+                now,
+            ),
+        ];
+    });
+    redraw(cx);
+    assert!(
+        cx.debug_bounds(leak_selector("agent-badge-7")).is_some(),
+        "认出的会话应有 Agent 徽章"
+    );
+    assert!(
+        cx.debug_bounds(leak_selector("agent-badge-8")).is_none(),
+        "没认出的会话不应有 Agent 徽章"
+    );
+    // 两条条目都还在：徽章没有把 shell 状态挤掉。
+    assert!(cx.debug_bounds(leak_selector("agent-entry-7")).is_some());
+    assert!(cx.debug_bounds(leak_selector("agent-entry-8")).is_some());
 }

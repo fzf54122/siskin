@@ -173,22 +173,31 @@ pub(super) fn icon_action(
     p: &Palette,
     cx: &mut Context<SiskinApp>,
 ) -> Stateful<Div> {
-    let palette = *p;
-    chrome_action(id, "", p, cx, move |app| {
+    let button = chrome_action(id, "", p, cx, move |app| {
         app.dispatch(action);
     })
     .w(px(24.))
     .h(px(24.))
     .px(px(0.))
     .when(selected, |view| view.bg(rgb(p.tint)))
-    .tooltip(move |_, cx| {
+    .child(chrome_icon(icon, if selected { p.ink } else { p.muted }));
+    with_hint(button, tip, p)
+}
+
+pub(super) fn with_hint(
+    view: Stateful<Div>,
+    text: impl Into<SharedString>,
+    p: &Palette,
+) -> Stateful<Div> {
+    let text = text.into();
+    let palette = *p;
+    view.tooltip(move |_, cx| {
         cx.new(|_| Hint {
-            text: tip.into(),
+            text: text.clone(),
             palette,
         })
         .into()
     })
-    .child(chrome_icon(icon, if selected { p.ink } else { p.muted }))
 }
 
 struct Hint {

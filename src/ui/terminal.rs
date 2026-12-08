@@ -117,30 +117,41 @@ impl SiskinApp {
             .child(label(text, p.ink))
             .child(self.search_toggle("search-case", "Aa", p, cx, true))
             .child(self.search_toggle("search-regex", ".*", p, cx, false))
-            .child(
-                div()
-                    .id("search-next")
-                    .debug_selector(|| "search-next".into())
-                    .px(px(6.))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|app, _, _, cx| {
-                        app.step_match(true);
-                        cx.notify();
-                    }))
-                    .child("↓"),
+            .child(self.search_button(false, p, cx))
+            .child(self.search_button(true, p, cx))
+            .child(with_hint(
+                chrome_action("search-close", "", p, cx, SiskinApp::close_search)
+                    .size(px(24.))
+                    .p(px(0.))
+                    .child(chrome_icon(ChromeIcon::Close, p.muted)),
+                "关闭搜索 · Esc",
+                p,
+            ))
+    }
+
+    fn search_button(&self, forward: bool, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (id, icon, tip) = if forward {
+            ("search-next", ChromeIcon::ChevronDown, "下一个匹配 · Enter")
+        } else {
+            (
+                "search-prev",
+                ChromeIcon::ChevronUp,
+                "上一个匹配 · Shift+Enter",
             )
-            .child(
-                div()
-                    .id("search-close")
-                    .debug_selector(|| "search-close".into())
-                    .px(px(6.))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|app, _, _, cx| {
-                        app.close_search();
-                        cx.notify();
-                    }))
-                    .child("×"),
-            )
+        };
+        let found = self
+            .search
+            .as_ref()
+            .is_some_and(|state| !state.matches.is_empty());
+        let button = chrome_action(id, "", p, cx, move |app| {
+            app.step_match(forward);
+            app.request_focus = true;
+        })
+        .size(px(24.))
+        .p(px(0.))
+        .opacity(if found { 1. } else { 0.45 })
+        .child(chrome_icon(icon, p.muted));
+        with_hint(button, tip, p)
     }
 
     /// 当前帧的搜索高亮（绝对行换算成可见行），只画在焦点 pane 上。

@@ -119,7 +119,7 @@ impl SiskinApp {
         self.spawn_spec(index, &spec)
     }
 
-    fn spawn_spec(&mut self, index: usize, spec: &SessionSpec) -> Result<(), String> {
+    pub(crate) fn spawn_spec(&mut self, index: usize, spec: &SessionSpec) -> Result<(), String> {
         self.spawn_spec_from(index, spec, false)
     }
 
@@ -204,7 +204,8 @@ impl SiskinApp {
             }
         }
         let colors = self.ansi();
-        changed = changed || self.apply_exits(exited);
+        let exits_changed = self.apply_exits(exited);
+        changed |= exits_changed;
         let (sessions_refreshed, frame_build) = self.refresh_dirty_sessions(&colors);
         changed = changed || sessions_refreshed > 0;
         if sessions_refreshed > 0 {

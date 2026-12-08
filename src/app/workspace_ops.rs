@@ -14,6 +14,7 @@ impl SiskinApp {
         self.settings_section = section;
         self.color_edit = None;
         self.font_picker = None;
+        self.model_config_dialog = None;
         self.settings_scroll
             .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
     }
@@ -24,13 +25,24 @@ impl SiskinApp {
         self.palette = None;
         self.color_edit = None;
         self.font_picker = None;
+        self.model_config_dialog = None;
         self.search = None;
         self.request_focus = true;
     }
 
     pub(crate) fn toggle_inspector(&mut self) {
-        self.inspector_open = !self.inspector_open;
-        self.request_focus = true;
+        self.toggle_agent_sidebar();
+    }
+
+    pub(crate) fn directory_name(&self) -> String {
+        self.session()
+            .directory
+            .as_deref()
+            .and_then(std::path::Path::file_name)
+            .map_or_else(
+                || self.directory_label(),
+                |name| name.to_string_lossy().into_owned(),
+            )
     }
 
     pub(crate) fn select_session(&mut self, index: usize) {

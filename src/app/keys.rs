@@ -163,7 +163,7 @@ fn shortcut_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
         (true, false, ",") => Action::OpenSettings,
         (true, false, "1") => Action::OpenTerminal,
         (true, true, "i") => Action::ToggleInspector,
-        (true, true, "a") => Action::ToggleAgentSidebar,
+        (true, true, "a") => Action::OpenSiskinAgent,
         (true, true, "g") => Action::ToggleGlass,
         (true, true, "t") => Action::CycleThemeMode,
         (true, true, "f") => Action::OpenSearch,
@@ -190,7 +190,7 @@ fn shortcut_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
 
 /// 设置页拥有自己的方向键；终端不能在这里吞掉用户的浏览操作。
 fn settings_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
-    if app.page != Page::Settings {
+    if app.page == Page::Terminal {
         return None;
     }
     match press.key {

@@ -26,7 +26,7 @@ jobs:
             libxkbcommon-x11-0 libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
             libx11-xcb-dev libxcb1-dev libvulkan1 mesa-vulkan-drivers \
             libfontconfig1-dev libssl-dev libzstd-dev libasound2-dev libgit2-dev \
-            pkg-config clang cmake dbus-daemon
+            pkg-config clang cmake dbus-daemon tmux
       - uses: Swatinem/rust-cache@v2
       - run: python3 scripts/check_structure.py --max-lines 400 --max-fn-lines 60
       - run: cargo fmt --all --check

@@ -35,6 +35,7 @@ impl Action {
             }
             Action::OpenPalette => app.open_palette(),
             Action::ToggleAgentSidebar => app.toggle_agent_sidebar(),
+            Action::OpenSiskinAgent => app.set_page(crate::settings::Page::Perch),
             Action::OpenSettings => app.set_page(crate::settings::Page::Settings),
             Action::OpenTerminal => app.set_page(crate::settings::Page::Terminal),
             Action::CycleThemeMode => app.cycle_theme(),
@@ -80,7 +81,7 @@ pub(crate) struct PaletteEntry {
     pub action: Action,
 }
 
-pub(crate) static PALETTE_ENTRIES: [PaletteEntry; 39] = [
+pub(crate) static PALETTE_ENTRIES: [PaletteEntry; 40] = [
     PaletteEntry {
         label: "玻璃效果开/关",
         keywords: "glass blur frosted transparency glassmorphism 磨砂 玻璃 模糊 透明",
@@ -96,10 +97,17 @@ pub(crate) static PALETTE_ENTRIES: [PaletteEntry; 39] = [
         action: Action::CycleGlassOpacity,
     },
     PaletteEntry {
-        label: "Agent 侧栏",
-        keywords: "agent sidebar session status agent 侧栏 会话 状态",
-        hint: "按会话列出当前命令与状态，点击条目聚焦到对应会话",
+        label: "打开栖木 · Siskin Agent",
+        keywords: "siskin agent new task runtime assistant 新建 Agent 任务",
+        hint: "整理终端的本地上下文夹",
         keys: "Ctrl Shift A",
+        action: Action::OpenSiskinAgent,
+    },
+    PaletteEntry {
+        label: "AI 助手侧栏",
+        keywords: "agent assistant ai sidebar session status 侧栏 会话 状态 助手",
+        hint: "在终端、AI 助手、任务与变更视图之间切换",
+        keys: "Ctrl Shift I",
         action: Action::ToggleAgentSidebar,
     },
     PaletteEntry {

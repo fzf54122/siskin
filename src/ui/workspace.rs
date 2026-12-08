@@ -7,8 +7,37 @@ use gpui::{CursorStyle, MouseDownEvent};
 
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) struct WorkspaceVisibility {
+    pub(super) inspector: bool,
+    pub(super) compact: bool,
+}
+
+impl WorkspaceVisibility {
+    pub(super) fn new(inspector_open: bool, page: Page, width: f32) -> Self {
+        let compact = width <= COMPACT_WORKSPACE_MAX_WIDTH;
+        Self {
+            inspector: page == Page::Terminal && !compact && inspector_open,
+            compact,
+        }
+    }
+
+    pub(super) fn rail_width(self) -> f32 {
+        if self.compact {
+            COMPACT_RAIL_WIDTH
+        } else {
+            SESSION_RAIL_WIDTH
+        }
+    }
+}
+
 impl SiskinApp {
-    pub(super) fn workspace(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn workspace(
+        &self,
+        p: &Palette,
+        layout: WorkspaceVisibility,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         div()
             .id("workspace")
             .debug_selector(|| "workspace".into())
@@ -19,14 +48,95 @@ impl SiskinApp {
             .flex()
             .flex_col()
             .when(self.page == Page::Terminal, |view| {
-                view.child(self.session_tabs(p, cx))
-                    .child(div().flex_1().min_h_0().child(self.terminal_page(p, cx)))
+                view.child(
+                    div()
+                        .id("terminal-column")
+                        .debug_selector(|| "terminal-column".into())
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .relative()
+                        .overflow_hidden()
+                        .bg(rgb(p.terminal))
+                        .child(self.session_tabs(p, cx))
+                        .child(self.terminal_toolbar(p, layout, cx))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .bg(rgb(p.terminal))
+                                .child(self.terminal_page(p, cx)),
+                        )
+                        .child(self.workspace_footer(p)),
+                )
+            })
+            .when(self.page == Page::Perch, |view| {
+                view.child(self.perch_page(p, cx))
             })
             .when(self.page == Page::Settings, |view| {
                 view.child(self.settings_page(p, cx))
             })
             .when(self.status.is_some(), |view| {
                 view.child(self.status_banner(p, cx))
+            })
+    }
+
+    fn terminal_toolbar(
+        &self,
+        p: &Palette,
+        layout: WorkspaceVisibility,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id("terminal-toolbar")
+            .debug_selector(|| "terminal-toolbar".into())
+            .h(px(TERMINAL_TOOLBAR_HEIGHT))
+            .flex_shrink_0()
+            .px(px(16.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .bg(rgb(p.window))
+            .border_b_1()
+            .border_color(rgb(p.hairline))
+            .child(chrome_icon(ChromeIcon::Folder, p.muted))
+            .child(
+                label(self.directory_label(), p.ink)
+                    .font_family(self.mono.clone())
+                    .text_size(px(11.))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
+            )
+            .when(self.can_capture_perch_selection(), |bar| {
+                bar.child(with_hint(
+                    chrome_action(
+                        "terminal-capture-selection",
+                        "收录选区",
+                        p,
+                        cx,
+                        SiskinApp::capture_perch_selection,
+                    )
+                    .flex_shrink_0()
+                    .text_size(px(11.)),
+                    "收录当前分屏的选区并打开栖木",
+                    p,
+                ))
+            })
+            .child(icon_action(
+                "workspace-search",
+                ChromeIcon::Search,
+                "搜索终端 · Ctrl+Shift+F",
+                self.search.is_some(),
+                crate::domain::Action::OpenSearch,
+                p,
+                cx,
+            ))
+            .when(!layout.compact, |bar| {
+                bar.child(self.agent_sidebar_button(p, cx))
             })
     }
 

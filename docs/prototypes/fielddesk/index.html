@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Siskin · Fielddesk</title>
+  <link rel="icon" href="../../../assets/icons/siskin-48.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <aside><div class="brand"><img src="../../../assets/icons/siskin-64.png" width="35" height="35" alt=""><b>Siskin</b></div><nav id="nav" aria-label="工作区"></nav><div class="railfoot"><small>FIELDDESK / 01</small></div></aside>
+  <div class="workspace"><header><span class="crumb">工作空间 <b>/</b> <strong>siskin</strong></span><button id="launcher" title="快速切换 · Ctrl+K" aria-label="快速切换"><img src="icons/command.svg" width="17" height="17" alt=""></button></header><main id="page" tabindex="-1"></main><footer><span class="footer-scope"><i></i><span id="status" role="status">本地演示</span><span id="terminal-scope"></span></span><span id="scrollback-format" class="meta" hidden>UTF-8 / ZSH</span></footer></div>
+  <dialog id="jump" aria-labelledby="jump-title"><form method="dialog"><h3 id="jump-title">快速切换</h3><button aria-label="关闭"><img class="icon" src="icons/x.svg" width="17" height="17" alt=""></button></form><input id="filter" placeholder="搜索页面、会话或目录" aria-label="搜索页面、会话或目录" autofocus><div id="matches"></div></dialog>
+  <dialog id="modal" aria-labelledby="modal-title"><h2 id="modal-title"></h2><div id="modal-body"></div><form method="dialog" id="modal-actions"></form></dialog>
+</body>
+</html>

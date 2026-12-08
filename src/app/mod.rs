@@ -7,6 +7,7 @@
 //! `app/actions.rs`，PTY 事件由 `app/events.rs` 消费。
 
 mod actions;
+pub(crate) mod agent_providers;
 mod agent_sidebar;
 mod clipboard;
 mod close_ops;
@@ -14,22 +15,27 @@ mod editor_ops;
 pub(crate) mod events;
 pub(crate) mod fuzzy;
 mod ghost;
+mod git_ops;
 mod glass_ops;
 mod keys;
 mod menu_ops;
+mod model_config;
 mod palette;
 pub(crate) mod pane;
 mod pane_ops;
+pub(crate) mod perch;
 mod prefs_ops;
 mod search_ops;
 pub(crate) mod session;
 mod shell_marks;
+mod state;
 mod tab_ops;
 mod terminal_ops;
 mod theme_ops;
 mod workspace_ops;
 
 pub(crate) use actions::{PALETTE_ENTRIES, PaletteEntry};
+pub(crate) use agent_sidebar::{AgentPanelState, AgentPanelTab};
 pub(crate) use close_ops::CloseRequest;
 pub(crate) use editor_ops::FontPicker;
 pub(crate) use keys::Handled;
@@ -38,6 +44,15 @@ pub(crate) use pane::{PaneDrag, SplitDirection};
 pub(crate) use search_ops::SearchState;
 pub(crate) use session::{Session, Sessions};
 
+/// `mechanical` 的输入：带着窗口上下文算出来的真实值。
+struct Boot {
+    focus: FocusHandle,
+    installed: Vec<String>,
+    mono_fonts: Vec<String>,
+    settings: Settings,
+    sessions: Sessions,
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -45,7 +60,7 @@ use std::time::Instant;
 use gpui::{Bounds, FocusHandle, Pixels, SharedString, WindowBackgroundAppearance};
 
 use crate::domain::RenderMetrics;
-use crate::domain::{Action, SessionSpec, ShellKind};
+use crate::domain::{Action, SessionSpec, ShellKind, WorkspaceUi};
 use crate::io::ansi::AnsiColors;
 use crate::io::dbusmenu::{GlobalMenu, MenuState};
 use crate::io::vt::VtEvent;
@@ -90,10 +105,24 @@ pub(crate) struct SiskinApp {
     /// 命令面板的“最近操作”：最近 5 条，最新的在前；面板打开时
     /// 空查询会把它们排在最前面。
     pub(crate) palette_recent: Vec<Action>,
-    /// Agent 侧栏开关，默认收起；有失败命令时 tab 栏按钮上给红点提示。
-    pub agent_sidebar_open: bool,
-    /// 侧栏条目缓存：250ms 节流重算，见 `refresh_agent_sidebar`。
+    /// AI 侧栏展开状态与当前视图。
+    pub(crate) agent_panel: AgentPanelState,
+    /// Final workspace contract: the contextual right panel is optional and
+    /// has exactly one selected surface when visible.
+    pub(crate) workspace_ui: WorkspaceUi,
+    /// OSC 133 状态的 250ms 节流缓存。
     pub(crate) agent_sidebar_cache: crate::domain::agent_sidebar::SidebarCache,
+    /// 已发现的本机 Agent Provider 与用户确认后的安装预览 / 进度。
+    /// 目录扫描与安装执行均不读取项目源码。
+    pub(crate) agent_providers: crate::app::agent_providers::ProviderState,
+    /// Siskin 自己的 Agent runtime，独立于外部 CLI Provider。
+    pub(crate) siskin_agent: crate::domain::agent_runtime::SiskinAgentState,
+    /// Siskin Agent 的模型配置对话框；打开时接管文本编辑。
+    pub(crate) model_config_dialog: Option<model_config::ModelConfigDialog>,
+    /// 会话内确认的模型配置；不落盘，runtime 就绪前不产生任何连接。
+    pub(crate) session_model: Option<crate::domain::model_config::SavedModelConfig>,
+    /// 变更页的 Git 状态 / diff 缓存，后台只读采集（见 `git_ops.rs`）。
+    pub(crate) git_view: crate::domain::git_changes::GitView,
     pub settings_section: SettingsSection,
     pub inspector_open: bool,
     pub page: Page,
@@ -175,71 +204,13 @@ impl SiskinApp {
 
     pub fn new(cx: &mut gpui::Context<Self>) -> Self {
         let (installed, mono_fonts, settings, sessions) = Self::starting_state(cx);
-        Self {
-            sessions,
-            active_pane: 0,
-            pane_focus: std::collections::HashMap::new(),
-            pane_bounds: std::collections::HashMap::new(),
-            pane_area: Self::initial_pane_area(),
-            pane_drag: None,
-            scrollbar_drag: None,
+        Self::mechanical(Boot {
             focus: cx.focus_handle(),
-            mono: mono_fonts[0].clone().into(),
-            ui: theme::ui_family(&installed).to_string().into(),
+            installed,
             mono_fonts,
-            palette: None,
-            palette_recent: Vec::new(),
-            agent_sidebar_open: false,
-            agent_sidebar_cache: Default::default(),
-            settings_section: SettingsSection::Appearance,
-            inspector_open: false,
-            page: Page::Terminal,
             settings,
-            last_glass_appearance: None,
-            system_dark: false,
-            menu: None,
-            menu_state: MenuState::Unavailable,
-            color_edit: None,
-            font_picker: None,
-            close_request: None,
-            session_scroll: gpui::ScrollHandle::new(),
-            settings_scroll: gpui::ScrollHandle::new(),
-            request_focus: false,
-            directory_refreshed: Instant::now(),
-            edit_bounds: Arc::new(std::sync::Mutex::new(None)),
-            save_error: None,
-            metrics: RenderMetrics::new(8., 18., 13., 8.),
-            window_title: None,
-            exit_on_child_exit: false,
-            status: None,
-            window_id: 0,
-            drag: None,
-            event_sender: None,
-            event_receiver: None,
-            event_listening: false,
-            grid_origin: Arc::new(std::sync::Mutex::new(None)),
-            cursor_slot: Arc::new(std::sync::Mutex::new(None)),
-            primary_queue: Vec::new(),
-            clipboard_queue: Vec::new(),
-            request_quit: false,
-            pending_spec: None,
-            dirty_since: None,
-            restored: Vec::new(),
-            search: None,
-            tab_drag: None,
-            tab_click_suppressed: false,
-            tab_rename: None,
-            preferences_path: None,
-            preferences_loaded: false,
-        }
-    }
-
-    /// 首帧 `refresh_metrics` 之前的分屏总框；第一帧就会被真实视口重算。
-    fn initial_pane_area() -> Bounds<Pixels> {
-        Bounds::new(
-            gpui::point(gpui::px(0.), gpui::px(28.)),
-            gpui::size(gpui::px(1024.), gpui::px(768.)),
-        )
+            sessions,
+        })
     }
 
     pub(crate) fn theme(&self) -> theme::Palette {
@@ -287,6 +258,7 @@ impl SiskinApp {
     pub(crate) fn open_palette(&mut self) {
         self.font_picker = None;
         self.color_edit = None;
+        self.model_config_dialog = None;
         self.palette = Some(CommandPalette::default());
         self.request_focus = true;
     }

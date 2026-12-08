@@ -7,13 +7,18 @@ use super::*;
 use crate::theme::colors::{contrast, ensure_contrast};
 
 #[test]
-fn every_preset_has_valid_surfaces_and_paper_stays_white() {
+fn every_preset_has_valid_surfaces_and_paper_uses_the_workspace_blue_scale() {
     for theme in ThemeId::PRESETS {
         let palette = Palette::of(theme);
         if theme == ThemeId::Paper {
             assert_eq!(
-                [palette.window, palette.sidebar, palette.terminal],
-                [0xffffff; 3]
+                [
+                    palette.canvas,
+                    palette.window,
+                    palette.sidebar,
+                    palette.terminal
+                ],
+                [0xedf4ff, 0xffffff, 0xf2f7fe, 0xf9fbfe]
             );
         } else {
             assert_ne!(palette.window, palette.terminal, "{}", theme.name());

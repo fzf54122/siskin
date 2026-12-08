@@ -12,10 +12,16 @@ pub(super) enum ChromeIcon {
     Plus,
     Close,
     Search,
+    ChevronUp,
+    ChevronDown,
     Back,
     Type,
     Palette,
     Desktop,
+    Folder,
+    Settings,
+    Spark,
+    Perch,
     Check,
     /// 三横线列表：Agent 侧栏的开关图标。
     List,
@@ -70,6 +76,8 @@ fn icon_paths(icon: ChromeIcon) -> &'static [&'static [(f32, f32)]] {
                 (8., 3.),
             ],
         ],
+        ChromeIcon::ChevronUp => &[&[(5., 12.), (10., 7.), (15., 12.)]],
+        ChromeIcon::ChevronDown => &[&[(5., 8.), (10., 13.), (15., 8.)]],
         ChromeIcon::Back => &[&[(16., 10.), (4., 10.), (9., 5.)], &[(4., 10.), (9., 15.)]],
         ChromeIcon::Type => &[
             &[(3., 16.), (8., 4.), (13., 16.)],
@@ -100,6 +108,20 @@ fn icon_paths(icon: ChromeIcon) -> &'static [&'static [(f32, f32)]] {
             &[(10., 14.), (10., 18.)],
             &[(7., 18.), (13., 18.)],
         ],
+        ChromeIcon::Folder => FOLDER_PATH,
+        ChromeIcon::Settings => &[
+            &[(3., 5.), (17., 5.)],
+            &[(3., 10.), (17., 10.)],
+            &[(3., 15.), (17., 15.)],
+            &[(7., 3.), (7., 7.)],
+            &[(13., 8.), (13., 12.)],
+            &[(8., 13.), (8., 17.)],
+        ],
+        ChromeIcon::Spark => SPARK_PATH,
+        ChromeIcon::Perch => &[
+            &[(2., 16.), (8., 10.), (12., 10.), (18., 4.)],
+            &[(8., 10.), (8., 5.)],
+        ],
         ChromeIcon::Check => &[&[(4., 10.), (8., 14.), (16., 6.)]],
         ChromeIcon::List => &[
             &[(5., 6.), (15., 6.)],
@@ -108,3 +130,25 @@ fn icon_paths(icon: ChromeIcon) -> &'static [&'static [(f32, f32)]] {
         ],
     }
 }
+
+const FOLDER_PATH: &[&[(f32, f32)]] = &[&[
+    (2., 5.),
+    (8., 5.),
+    (10., 7.),
+    (18., 7.),
+    (18., 16.),
+    (2., 16.),
+    (2., 5.),
+]];
+
+const SPARK_PATH: &[&[(f32, f32)]] = &[&[
+    (10., 2.),
+    (12., 8.),
+    (18., 10.),
+    (12., 12.),
+    (10., 18.),
+    (8., 12.),
+    (2., 10.),
+    (8., 8.),
+    (10., 2.),
+]];

@@ -226,6 +226,12 @@ impl Pty {
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
     }
 
+    /// 子进程 pid，供 `procs::agent_cli_names` 认 Agent CLI 的家谱。
+    /// 派生失败或容器环境取不到时 `None`，调用方按「没有 agent」处理。
+    pub(crate) fn child_pid(&self) -> Option<i32> {
+        self.child_pid
+    }
+
     pub(crate) fn has_running_job(&self) -> bool {
         if self.exited {
             return false;
@@ -249,6 +255,14 @@ impl Pty {
         // 只要不是 shell 本人的进程组就算有任务。
         let shell_group = unsafe { libc::getpgid(pid) };
         shell_group <= 0 || foreground != shell_group
+    }
+
+    pub(crate) fn has_selection(&self) -> bool {
+        self.terminal
+            .lock()
+            .selection
+            .as_ref()
+            .is_some_and(|selection| !selection.is_empty())
     }
 
     pub(crate) fn selection_text(&self) -> Option<String> {

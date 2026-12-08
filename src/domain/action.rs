@@ -20,6 +20,7 @@ pub(crate) enum Action {
     OpenSettings,
     OpenTerminal,
     ToggleAgentSidebar,
+    OpenSiskinAgent,
     CycleThemeMode,
     /// 从命令面板点选一套i置主题；见 `Settings::set_theme`。
     SetTheme(ThemeId),

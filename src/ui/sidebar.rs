@@ -7,7 +7,6 @@ use super::*;
 use crate::domain::{Action, SessionState};
 
 impl SiskinApp {
-    /// 会话 tab 条：只占终端上方一条 28px 的横带，替代常驻侧栏。
     /// 每个 tab 显示标题与状态点，关闭按钮只在选中时低透明度可见。
     pub(super) fn session_tabs(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
@@ -15,11 +14,11 @@ impl SiskinApp {
             .debug_selector(|| "session-tabs".into())
             .flex()
             .items_center()
-            .gap(px(2.))
-            .h(px(TAB_BAR_HEIGHT))
+            .gap(px(3.))
+            .h(px(WORKSPACE_TAB_BAR_HEIGHT))
             .flex_shrink_0()
-            .px(px(6.))
-            .py(px(2.))
+            .px(px(12.))
+            .items_end()
             .bg(rgb(p.window))
             .border_b_1()
             .border_color(rgb(p.hairline))
@@ -37,18 +36,6 @@ impl SiskinApp {
                     cx.notify();
                 }),
             )
-            // 当前工作目录跟在 tab 之后，长路径只保留末级目录；
-            // 完整路径仍在系统 titlebar 的副标题位置。
-            .child(
-                label(self.directory_label(), p.faint)
-                    .text_size(px(11.))
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .px(px(8.)),
-            )
-            // 搜索与会话信息都有快捷键和命令面板条目，不再各占一个图标按钮；
-            // tab 条右侧只留新建、Agent 侧栏与设置三个高频入口。
             .child(icon_action(
                 "new-session",
                 ChromeIcon::Plus,
@@ -58,29 +45,18 @@ impl SiskinApp {
                 p,
                 cx,
             ))
-            .child(self.agent_sidebar_button(p, cx))
-            .child(icon_action(
-                "nav-settings",
-                ChromeIcon::Palette,
-                "设置 · Ctrl+,",
-                false,
-                Action::OpenSettings,
-                p,
-                cx,
-            ))
     }
 
-    /// Agent 侧栏开关：打开时按钮高亮；有失败命令时右上角给 6px 红点，
-    /// 侧栏收起也能看见。
-    fn agent_sidebar_button(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    /// 命令失败提示在检查器收起时也可见。
+    pub(super) fn agent_sidebar_button(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
         div()
             .relative()
             .flex_shrink_0()
             .child(icon_action(
                 "toggle-agent-sidebar",
                 ChromeIcon::List,
-                "Agent 侧栏 · Ctrl+Shift+A",
-                self.agent_sidebar_open,
+                "切换检查器 · Ctrl+Shift+I",
+                self.agent_panel_open(),
                 Action::ToggleAgentSidebar,
                 p,
                 cx,
@@ -112,23 +88,36 @@ impl SiskinApp {
             .id(("session", index))
             .debug_selector(move || format!("session-{index}",))
             .relative()
-            .h(px(22.))
+            .h(px(34.))
             .flex_shrink_0()
             .flex()
             .items_center()
             .gap(px(6.))
             .pl(px(9.))
             .pr(px(7.))
-            .rounded(px(4.))
+            .rounded(px(7.))
             .cursor_pointer()
             .text_size(px(12.))
             .text_color(rgb(if selected { p.ink } else { p.muted }))
-            .bg(rgb(if selected { p.tint } else { 0x00000000 }))
+            .bg(rgb(p.window))
+            .border_1()
+            .border_color(rgb(if selected { p.border } else { p.window }))
             .hover(|style| style.text_color(rgb(p.ink)).bg(rgb(p.tint)))
             // 被拖的标签半透明；改名中的标签底边一条强调色线。
             .when(dragging, |view| view.opacity(0.5))
             .when(editing, |view| {
                 view.border_b_1().border_color(rgb(p.accent))
+            })
+            .when(selected, |view| {
+                view.child(
+                    div()
+                        .absolute()
+                        .bottom(px(-1.))
+                        .left(px(9.))
+                        .right(px(9.))
+                        .h(px(2.))
+                        .bg(rgb(p.accent)),
+                )
             });
         let tab = Self::tab_drag_handlers(index, cx, tab);
         let tab = Self::tab_click_handler(index, cx, tab);
@@ -255,7 +244,7 @@ impl SiskinApp {
 
     /// 状态点：运行中绿、启动中琥珀、失败红、已退出灰。
     /// 桌面侧 `SessionState` 已经给出语义，这里只做颜色映射。
-    fn status_dot(session: &crate::app::Session, p: &Palette) -> Div {
+    pub(super) fn status_dot(session: &crate::app::Session, p: &Palette) -> Div {
         let color = match session.state {
             SessionState::Starting => p.warn,
             SessionState::Running => p.success,

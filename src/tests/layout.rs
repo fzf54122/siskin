@@ -17,11 +17,13 @@ fn approved_layout_keeps_tab_bar_as_the_only_rail(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(
         cx.debug_bounds("session-tabs").unwrap().size.height,
-        px(28.)
+        px(43.)
     );
-    assert_eq!(cx.debug_bounds("session-0").unwrap().size.height, px(22.));
-    // 侧栏与标题栏都已移除：终端区从窗口左缘开始，窗口顶端只剩 tab 条。
-    assert_eq!(cx.debug_bounds("workspace").unwrap().left(), px(0.));
+    assert_eq!(cx.debug_bounds("session-0").unwrap().size.height, px(34.));
+    // 会话区从窗口左缘开始，顶部是品牌 / 标签导航。
+    assert!(cx.debug_bounds("workspace").unwrap().left() > px(0.));
+    assert!(cx.debug_bounds("brand-mark").is_some());
+    assert!(cx.debug_bounds("global-status-bar").is_some());
     click(cx, "nav-settings");
     assert!(cx.debug_bounds("session-tabs").is_none());
     assert!(cx.debug_bounds("workspace-heading").is_none());
@@ -34,7 +36,7 @@ fn approved_layout_keeps_tab_bar_as_the_only_rail(cx: &mut TestAppContext) {
             .iter()
             .all(|item| item.size.width == px(240.) && item.right() == bounds[0].right())
     );
-    assert_eq!(read(&view, cx, |app| app.theme().ink), 0x3b3d42);
+    assert_eq!(read(&view, cx, |app| app.theme().ink), 0x172033);
 }
 
 #[gpui::test]
@@ -64,7 +66,7 @@ fn font_picker_filters_accepts_keyboard_and_returns_to_terminal(cx: &mut TestApp
         app.mono_fonts = vec!["Noto Sans Mono".into(), "DejaVu Sans Mono".into()];
     });
     click(cx, "nav-settings");
-    click(cx, "settings-section-1");
+    click(cx, "settings-section-2");
     click(cx, "toggle-font-picker");
     cx.simulate_input("Deja");
     redraw(cx);
@@ -98,7 +100,7 @@ fn color_editor_supports_selection_paste_validation_and_cancellation(cx: &mut Te
         .error
         .is_some()));
     cx.simulate_keystrokes("escape");
-    assert_eq!(read(&view, cx, |app| app.theme().ink), 0x3b3d42);
+    assert_eq!(read(&view, cx, |app| app.theme().ink), 0x172033);
 }
 
 #[gpui::test]

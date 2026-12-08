@@ -236,7 +236,10 @@ fn osc133_zsh_integration_reports_the_command_exit_code() {
     let spec = SessionSpec::command(
         "test",
         std::path::PathBuf::from("/bin/zsh"),
-        vec!["-i".into()],
+        // The user's interactive startup files can install hooks or prompt
+        // plugins of their own. Keep this test focused on the hooks configured
+        // below and make its mark order deterministic.
+        vec!["-f".into(), "-i".into()],
     );
     let (mut pty, events) = spawn(spec);
     let setup = [
@@ -255,9 +258,15 @@ fn osc133_zsh_integration_reports_the_command_exit_code() {
     while events.try_recv().is_ok() {}
     pty.write(b"false\n");
     let marks = collect_marks(&events, 15, |marks| {
-        marks
-            .iter()
-            .any(|mark| mark.mark == Osc133Mark::CommandEnd { exit_code: Some(1) })
+        let mut sequence = marks.iter().map(|mark| mark.mark);
+        [
+            Osc133Mark::PreExec,
+            Osc133Mark::CommandEnd { exit_code: Some(1) },
+            Osc133Mark::PromptStart,
+            Osc133Mark::CommandInput,
+        ]
+        .into_iter()
+        .all(|wanted| sequence.any(|mark| mark == wanted))
     });
     assert_subsequence(
         &marks,

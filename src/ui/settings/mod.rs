@@ -3,10 +3,13 @@
 // @FileName: mod.rs
 // @Software: Siskin
 
+mod agent;
 mod appearance;
 mod colors;
 mod desktop;
 mod fonts;
+mod model_dialog;
+mod providers;
 mod shell;
 
 use super::sidebar::{side_action, side_rail};
@@ -85,10 +88,13 @@ impl SiskinApp {
     ) -> Stateful<Div> {
         let active = self.settings_section == section;
         let icon = match section {
+            SettingsSection::General => ChromeIcon::Desktop,
             SettingsSection::Appearance => ChromeIcon::Palette,
-            SettingsSection::Typography => ChromeIcon::Type,
-            SettingsSection::Shell => ChromeIcon::Terminal,
-            SettingsSection::Desktop => ChromeIcon::Desktop,
+            SettingsSection::Terminal => ChromeIcon::Terminal,
+            SettingsSection::SiskinAgent => ChromeIcon::List,
+            SettingsSection::ExternalProviders => ChromeIcon::Terminal,
+            SettingsSection::Shortcuts => ChromeIcon::Type,
+            SettingsSection::About => ChromeIcon::Check,
         };
         div()
             .id(("settings-section", index))
@@ -188,13 +194,76 @@ impl SiskinApp {
             })
     }
 
-    fn settings_content(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    fn settings_content(&self, p: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         match self.settings_section {
-            SettingsSection::Appearance => self.appearance_settings(p, cx),
-            SettingsSection::Typography => self.font_settings(p, cx),
-            SettingsSection::Shell => self.shell_settings(p, cx),
-            SettingsSection::Desktop => self.desktop_settings(p, cx),
+            SettingsSection::General => self.desktop_settings(p, cx).into_any_element(),
+            SettingsSection::Appearance => self.appearance_settings(p, cx).into_any_element(),
+            SettingsSection::Terminal => self.terminal_settings(p, cx).into_any_element(),
+            SettingsSection::SiskinAgent => self.siskin_agent_settings(p, cx).into_any_element(),
+            SettingsSection::ExternalProviders => {
+                self.external_provider_settings(p, cx).into_any_element()
+            }
+            SettingsSection::Shortcuts => self.shortcut_settings(p).into_any_element(),
+            SettingsSection::About => self.about_settings(p).into_any_element(),
         }
+    }
+
+    fn terminal_settings(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(28.))
+            .child(self.font_settings(p, cx))
+            .child(self.shell_settings(p, cx))
+    }
+
+    fn shortcut_settings(&self, p: &Palette) -> Stateful<Div> {
+        div()
+            .id("shortcut-settings")
+            .debug_selector(|| "shortcut-settings".into())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(group_heading("常用快捷键", "", p))
+            .children(
+                [
+                    ("打开命令面板", "Ctrl+K"),
+                    ("切换 AI 工作台", "Ctrl+Shift+A"),
+                    ("新建会话", "Ctrl+Shift+N"),
+                    ("上下分屏", "Ctrl+Shift+D"),
+                    ("左右分屏", "Ctrl+Shift+R"),
+                    ("滚动区搜索", "Ctrl+Shift+F"),
+                    ("打开设置", "Ctrl+,"),
+                ]
+                .into_iter()
+                .map(|(name, key)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .py(px(10.))
+                        .border_b_1()
+                        .border_color(rgb(p.hairline))
+                        .child(label(name, p.ink).text_size(px(13.)))
+                        .child(key_hint(key, p))
+                }),
+            )
+    }
+
+    fn about_settings(&self, p: &Palette) -> Stateful<Div> {
+        div()
+            .id("about-settings")
+            .debug_selector(|| "about-settings".into())
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(group_heading(
+                "Siskin",
+                "Linux 原生终端与本地 AI 工作台。",
+                p,
+            ))
+            .child(detail(format!("版本 {}", env!("CARGO_PKG_VERSION")), p))
+            .child(detail("AI CLI 使用其自身登录态；当前尚未启用模型服务。", p))
     }
 
     fn settings_footer(&self, p: &Palette, cx: &mut Context<Self>) -> Div {

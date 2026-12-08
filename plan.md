@@ -1,423 +1,473 @@
-<!--
-@Time    : 2026/11/5 10:55
-@Author  : fzf
-@FileName: plan.md
-@Software: Siskin
--->
+# Siskin UI Interaction Migration Plan
 
-# Siskin 性能与体验打磨路线图
+> **Status:** Approved-for-planning; implementation requires switching out of Plan mode.
+>
+> **Scope:** Migrate the native GPUI page shell and interaction architecture to the final
+> `docs/design/index.html` design. This plan deliberately stops before real model inference,
+> Siskin Agent task execution, and external Provider adapters.
+>
+> **Primary design contracts:**
+>
+> - `docs/design/index.html` — final interactive visual baseline
+> - `docs/design/siskin-v1-redesign.md` — IA and behavioral specification
+> - `.claude/skills/siskin-ui-redesign/SKILL.md` — mandatory UI workflow and constraints
+>
+> **Current baseline:** branch `master`, HEAD `b8a8e64`. The working tree already contains
+> extensive user changes and untracked UI/Agent files. Do not reset, rebase, delete, or
+> overwrite them. Every implementation step must review its own diff against this baseline.
 
-## 1. 方向与原则
+---
 
-Siskin 已经具备终端模拟器的核心能力。下一阶段不急着堆功能，也不推倒重来，而是围绕四个方向持续打磨：
+## 0. Objective and Definition of Done
 
-1. **性能**：先测量，再优化热路径和高输出负载。
-2. **交互体验**：优先做分屏和真正覆盖滚动历史的搜索。
-3. **终端兼容性**：补齐 Shell Integration，并用真实程序与协议用例验证行为。
-4. **工程稳定性**：守住内存上限、异常恢复、跨桌面验证和可重复测试。
+### Objective
 
-实施原则：
-
-- 在现有 `app/`、`io/`、`ui/` 结构内渐进修改，不以全面拆模块或重写 VT / PTY 为目标。
-- 热路径优化必须有基线和可复现验证；不能只凭主观感觉判断。
-- 新功能按日常使用价值排序；暂不投入大范围 SSH、图片协议或快捷键系统。
-- 继续使用当前固定版本的 GPUI、`pulse-ui` 和 `alacritty_terminal`；确有需求再单独评估升级。
-- 终端输出是不可信输入。OSC、链接和剪贴板功能必须保留明确的安全策略。
-
-## 2. 当前基线
-
-以下基线根据当前源码整理，完成新优化前应先用指标和测试复核。
-
-| 领域 | 当前实现 | 计划中的缺口 |
-| --- | --- | --- |
-| PTY / VT | `alacritty_terminal` 提供 PTY、VT 状态机、滚动区、鼠标模式和网格；应用通过自己的 `Frame` / `CellView` 隔离后端 | 继续使用现有后端，补兼容性矩阵和异常路径测试 |
-| 滚动历史 | 每个会话上限为 10,000 行 | 验证长时间高输出下的 CPU、内存和刷新成本 |
-| 文本整形 | `ui/grid/shape.rs` 每次调用 GPUI `shape_line`；网格只处理当前呈现的行，ASCII 同样式 cell 会合并成 run，非 ASCII 按 cell 定位 | 没有整形缓存；需要验证字体回退、CJK、Emoji 和 Nerd Font 的实际效果 |
-| Frame | PTY 线程安全地更新 VT 状态；主线程生成自有 `Frame` 快照，UI 构造 `GridInputs` 时会克隆当前 Frame | `Frame` 是拥有型深拷贝；评估共享不可变快照并测量收益 |
-| 绘制 | 样式 run 已合并；选区背景仍逐 cell 生成矩形 | 合并相邻选区绘制任务，并统计绘制任务数量 |
-| PTY 更新 | 应用任务每 16ms 处理一次事件；批量排空事件后统一通知，但每轮仍刷新所有会话的 Frame，事件通道为无界 | 按会话合并更新、只刷新脏会话，并验证队列和通知策略 |
-| UI 通知 | PTY 事件按轮次通知；终端鼠标移动回调当前会无条件 `notify()` | 无实际状态变化时避免无效通知，不能影响应用鼠标协议 |
-| 搜索 | 大小写不敏感的字面搜索，匹配数据来自当前 `Frame` | 尚未实现可确认覆盖完整 scrollback 的历史搜索和正则选项 |
-| Shell Integration | 尚未实现 OSC 133 命令边界和退出状态 | 作为兼容性与命令导航能力逐步加入 |
-| 已支持协议 | OSC 8 链接；OSC 52 仅允许终端程序写剪贴板；ANSI 16/256 色与 true color；鼠标报告 | 增加独立协议用例，明确 TERM/COLORTERM 与尺寸通知行为 |
-| 会话体验 | 有标签会话、关闭确认和上次会话标题/cwd 恢复 | 无分屏和标签拖动排序；会话恢复不恢复终端输出 |
-| 图形协议 | Kitty Graphics 与 Sixel 未列入当前能力 | 暂缓，先完成性能、稳定性和主流兼容性 |
-
-当前代码已有整行 run 合并和固定 16ms 事件处理节奏，但这不等于已经完成整形缓存或针对 PTY 突发输出的有效合并。后续性能结论应通过基线数据确认。
-
-## 3. 优先级总览
-
-| 顺序 | 阶段 | 目标 |
-| --- | --- | --- |
-| P0 | 性能基线 | 得到 FPS、Frame Time、P95、Shape Time、Frame Build Time 等可对比数据 |
-| P1 | 渲染热路径 | 有界文本整形缓存、共享 Frame、减少无效 UI 刷新、合并绘制任务 |
-| P2 | PTY 更新合并 | 按会话合并短时间内的更新，降低高输出时的重复构帧与通知 |
-| P3 | 日常体验与 Shell Integration | 分屏、完整历史搜索、OSC 133 命令状态与导航 |
-| P4 | 兼容性与稳定性 | 协议矩阵、Unicode、异常恢复、内存与桌面环境验证 |
-| P5 | 高级能力 | 根据实际需求评估 SSH、Kitty Graphics、Sixel 和更多安装包 |
-
-优先级不是要求一次性完成整阶段。每项都应小步实现、运行验证，再决定是否继续。
-
-## 4. P0：先建立性能基线
-
-### 指标
-
-提供可开关的性能采样，至少覆盖：
-
-- FPS、Frame Time 与 P95 Frame Time。
-- Shape Time、Frame Build Time。
-- 每帧处理的 PTY 事件数、刷新会话数和绘制任务数。
-- 用于评估批处理的输出到屏幕延迟，以及高输出吞吐量。
-
-采样默认不应给正式渲染路径增加明显开销；不要把终端内容、命令行、剪贴板或其他用户数据写入指标日志。
-
-### 场景
-
-固定并记录运行环境与测试步骤，至少覆盖：
-
-- 空闲终端与持续键入。
-- 10,000 行 scrollback 下滚动和搜索。
-- `seq 1 1000000` 等持续输出。
-- ANSI 彩色输出、多会话同时输出。
-- 中文、Emoji、组合字符和 Nerd Font 图标。
-
-先记录未优化数据，再对每项变更做同场景对比。P95 和最差场景都要报告，不能只看平均值。
-
-### GPUI profiler
-
-检查仓库固定的 GPUI revision 是否提供可用的帧、输入延迟或任务 profiler。先记录启用方法和适用范围；如果该 revision 不支持，不为追 profiler 贸然升级框架。
-
-### 验收
-
-- 指标可在开发/诊断模式下启用，并能区分整形、构帧和整帧时间。
-- 有一份可重复运行的性能场景与基线记录。
-- 基线本身不设虚构的性能结果；优化目标由实际测量后确定。
-
-> 2026-11-10 进展：采样实现已落地（`src/domain/perf.rs`，
-> `--perf` / `SISKIN_PERF=1` / 命令面板「性能采样开/关」，
-> overlay 显示 FPS、P50/P95、shape、build、evt、sess、draw、
-> cache 命中率），场景与记录模板见 `docs/perf-baseline.md`。
-> GUI 基线数字尚未在真实桌面会话里测出，表中明确标「未测」，
-> 优化目标仍待实测后确定。GPUI profiler：固定 revision
-> 未提供可直接调用的帧 profiler，不为此升级框架。
-
-## 5. P1：渲染热路径优化
-
-### 5.1 有界文本整形缓存
-
-为 `shape_text()` / `shape_line()` 增加有容量上限的缓存。缓存键至少覆盖所有会影响整形结果的输入：
-
-- 文本内容。
-- 字体族、实际解析字体或字体标识、字重、字形样式。
-- 字号、有效 DPI / scale。
-- 前景色、下划线等传给 GPUI 的绘制样式。
-
-内容或以上输入变化时必须得到正确结果。字体、字号或显示 scale 改变后应能淘汰旧项，或因完整缓存键而自然失效。选用有界 LRU 或等效策略，同时限制条目数和估算字节数，防止滚动不同历史文本时无限增长。
-
-验证缓存命中、未命中、容量淘汰、字体/字号/颜色/scale 变化，以及缓存开关下输出一致。用 P0 基准报告命中率、内存占用和 Shape Time；若收益不足或内存代价过高，不保留复杂缓存。
-
-### 5.2 减少 Frame 深拷贝
-
-评估将不可变帧快照改为 `Arc<Frame>`，让应用与渲染层共享快照，避免每次构造 `GridInputs` 都深拷贝行和 cell。先确认快照生命周期、线程边界和搜索代码的借用方式，再做最小改动。
-
-验收要求：Frame Build Time、克隆成本或内存分配有可测改善；会话切换、滚动、搜索和 PTY 更新时不会读到半更新帧。
-
-### 5.3 降低无效刷新与绘制任务
-
-- 终端鼠标移动仅在拖选状态、应用鼠标报告状态或其他实际状态变化时通知 UI；鼠标报告仍按协议发送，不得因抑制重绘而丢事件。
-- 只刷新收到有效更新的会话；重复或无显示影响的事件不应触发多余 Frame 构建。
-- 把同一行相邻且背景色一致的选区矩形合并；保留跨样式 run 的正确高亮。
-- 利用指标比较绘制任务数量和 Frame Time，确认优化没有引入选区缺口、宽字符错位或搜索高亮回归。
-
-### Unicode 验证
-
-分别覆盖 CJK 双宽字符、Emoji、组合字符、Nerd Font 图标与字体回退。核对 VT 网格列宽、GPUI 实际推进量、光标位置和后续字符位置；不能只以 UTF-8 字节数推断宽度。
-
-> 2026-11-11 进展：P1 已落地。整形缓存键已核查覆盖文本、字体族、
-> 字重、斜体、下划线、字号、scale、前景色（`src/ui/grid/cache.rs`），
-> 新增键变化未命中测试；`Session.frame` 改为 `Arc<Frame>`，
-> `frame_snapshot()` 共享快照，`GridInputs` 与 `TerminalGrid` 同改，
-> `refresh()` 只在脏时替换 `Arc`（滚动、选区、resize、输出均置脏），
-> 快照 `Arc::ptr_eq` 与旧快照不变性由测试验证，不会读到半更新帧；
-> 鼠标移动仅在拖选端点换格或鼠标报告实际发出时通知，`drag_to()`
-> 返回 `bool`，上报路径原样返回；选区矩形合并补宽字符 spacer 处理，
-> 6 个测试覆盖缺口与错位；Unicode 5 个 `OfflineScreen` 测试覆盖
-> CJK、Emoji、组合字符、Nerd Font、私用区与混合宽度对齐。
-> 门禁：fmt、结构检查、clippy `-D warnings`、cargo test 175 通过 /
-> 0 失败、cargo build 全部通过。GUI 基线（S1–S7）仍未测，
-> Shape Time / Frame Build Time 的桌面实测对比待填表后做。
-
-## 6. P2：合并 PTY 更新
-
-目标数据流：
+Replace the current hybrid terminal/Agent sidebar UI with the approved terminal-first workspace:
 
 ```text
-PTY 读取与 VT 解析
-        ↓
-标记受影响的会话 / 合并重复唤醒
-        ↓
-短窗口内排空事件并刷新最新 Frame
-        ↓
-每轮最多通知一次 GPUI
-        ↓
-绘制最新状态
+62px app header
+├── 236px session navigation
+└── main canvas
+    ├── 43px workspace tab strip
+    ├── 42px project/path toolbar
+    ├── terminal pane tree by default
+    └── opt-in 315px Inspector
+        ├── Assistant
+        ├── Tasks
+        └── Changes
 ```
 
-当前已有 16ms 事件处理节奏。改造重点不是再包一层架构，而是避免每轮无条件刷新所有会话，并减少同一会话在突发输出期间的重复构帧和通知。
+The result must look and behave like the final HTML page, while retaining existing real terminal
+behavior: PTY, VT rendering, IME, tabs, pane trees, terminal search, OSC 133 command history,
+and read-only Git review.
 
-### 实施与测量
+### Definition of Done for this migration
 
-- 先区分可合并的 `Wakeup` / 脏会话标记与不能丢失、不能乱序的标题、剪贴板、PTY 回写和退出事件。
-- 试测 2ms、4ms，并与现有 16ms 基线比较；必要时补测中间值。依据实际键入延迟、输出吞吐、CPU 和 P95 选择窗口，不预先认定 2–4ms 一定最好。
-- 对唤醒做合并时不得丢终端字节；重要事件要保持顺序。评估无界事件通道在长时间输出下的内存风险。
-- 多会话同时输出时按会话刷新脏 Frame，整轮至多发一次 UI 通知。
+1. The default desktop view is a full-width terminal canvas with no permanent AI/Git panel.
+2. The native header, session rail, tab strip, project toolbar, status bar, and Inspector align
+   visually and spatially with `docs/design/index.html` at the reference viewport.
+3. The Inspector is explicitly opened and has mutually exclusive Assistant, Tasks, and Changes
+   views. It never displays all three surfaces simultaneously.
+4. Every visible state is truthful:
+   - Shell command status is labelled as OSC 133/shell state.
+   - Siskin Agent is labelled as an independent runtime, not a model or external CLI.
+   - External Provider discovery is not labelled as an enabled Adapter.
+5. Settings is a real page under the persistent header and follows the final settings IA.
+6. Model, API key, and actual Agent execution controls are **not** claimed functional unless their
+   secure runtime implementation exists. This migration may show configuration UI states only.
+7. Every desktop state below has a freshly captured native screenshot and is compared to the HTML:
+   light default terminal, dark terminal, Assistant Inspector, Tasks Inspector, Changes Inspector,
+   Siskin Agent settings, External Providers settings, and narrow window.
+8. `cargo fmt --check`, Clippy with warnings denied, full tests, build, structure check, and
+   `git diff --check` pass.
 
-### 验收
+### Explicitly out of scope
 
-- `seq 1 1000000` 等压力场景无丢字节、乱序或卡死。
-- 持续输出时 P95 Frame Time、CPU 和内存相较基线有客观结果。
-- 普通输入与交互式程序的响应延迟不因批处理窗口显著变差。
-- 覆盖重复唤醒、PTY 退出、窗口关闭和多个会话并行输出。
+- Calling any model endpoint or persisting credentials.
+- Sending prompts, project source, terminal output, or Git data to a model.
+- Siskin Agent task execution, tool calls, permission approval, transcript persistence, or queues.
+- External Provider adapters, external CLI lifecycle inference, or third-party config mutation.
+- Automated installation beyond the existing reviewed plan mechanism.
+- File editor/LSP/debugger, Git write operations, SSH client, or image terminal protocols.
 
-> 2026-11-11 进展：P2 已落地。事件已按可合并（`Wakeup`/`Bell` 只标脏，
-> 一轮一构帧）与不可丢、不可乱序（标题、剪贴板、PTY 回写、退出，
-> 按通道顺序处理、退出本轮末尾统一应用）区分；多会话按脏会话
-> 刷新、整轮至多一次 UI 通知（已有行为，测试覆盖）。
-> 轮询间隔可由 `SISKIN_POLL_MS` 覆盖（钳制 2..=100ms，默认 16ms，
-> 解析测试覆盖非法值与边界）。窗口实测（`tests/pty_drain.rs`，
-> 本机 1.5 核 VM，另有 P0 构建并行抢 CPU，绝对耗时偏大、仅作
-> 同条件对比）：`seq 1 1000000` 在 16ms 下 11.80 秒 / 343 轮 /
-> 134 个事件、尾部 `1000000` 在帧里、退出码 0；2ms 下 12.20 秒 /
-> 2063 轮 / 134 个事件——无吞吐收益、轮次 6 倍，默认保持 16ms，
-> 4ms 不再补测（2ms 极端值已无收益）；3 会话各 `seq 1 200000`
-> 并行 87 轮全部退出、尾部完整；5 万个 `Wakeup` 洪泛 115ms 排空、
-> 无丢失。无界通道评估后保留：发送端 `try_send` 下有界通道满了
-> 会静默丢事件——丢 `Wakeup` 会致帧停在旧输出，丢标题、剪贴板、
-> 回写、退出则直接丢用户数据；事件很小且每轮排空，实测 `seq 1M`
-> 全程只产生 134 个事件，队列深度由一轮内读取次数决定。
-> P95 Frame Time / CPU 的桌面对比仍待 S1–S7 基线填表后做。
+---
 
-## 7. P3：日常体验与 Shell Integration
+## 1. Invariants
 
-按日常收益，优先推进分屏和终端历史搜索，再完善命令状态与标签操作。
+These invariants apply to every implementation step.
 
-### 分屏
+### Product invariants
 
-- 支持水平和垂直分屏；每个 pane 关联独立会话、PTY、工作目录和焦点。
-- 支持键盘切换焦点与关闭 pane，拖动分隔线调整比例。
-- 窗口 resize 时分别计算各 pane 的网格尺寸并发送 PTY 尺寸通知。
-- 先实现单窗口内的布局与生命周期，不先引入通用布局框架。
+- Siskin Agent, model, external Provider, shell command, project, session, tab, and pane remain
+  separate typed concepts.
+- An installed executable means only that PATH discovery found it.
+- OSC 133 records only shell command state; they never become Agent lifecycle state.
+- Native default UI remains terminal-first; opening contextual information never destroys terminal
+  focus, selection, scroll position, or focused pane.
+- Narrow windows hide the Inspector before shrinking the terminal to an unreadable width.
+- Git review remains read-only (`status` and `diff` only).
 
-> 2026-11-11 进展：分屏已落地。`src/app/pane.rs` 是纯数据二叉树
-> `PaneTree`（Leaf 按会话 id 引用 / Split 带 0.1..=0.9 的比例），
-> 一个标签一棵树，分屏叶不进标签栏；`src/app/pane_ops.rs` 管分裂、
-> 焦点循环、关闭（含所有者过户与运行任务确认）、按叶算行列与
-> 分隔线拖动。键位：`Ctrl+Shift+D` 向下分屏、`Ctrl+Shift+R` 向右分屏、
-> `Ctrl+Shift+J/K` 上/下一个 pane、`Ctrl+Shift+Q` 关闭当前 pane
-> （只剩一叶时等同于关标签），均在命令面板可查。焦点 pane 驱动
-> 输入、滚动、搜索与窗口标题；每叶按自己的矩形 resize 并通知 PTY。
-> 门禁：fmt、结构检查、clippy `-D warnings`、cargo test 190 通过 /
-> 0 失败、cargo build 全部通过。注意：一处 NLL 限制——按 id 取可变
-> 会话再取不到退回活动标签的条件重借用，用方法调用写不出来，
-> 所以 `Sessions` 多了 `focused_mut`（直接索引 `items`，两支同一处
-> 索引）；为腾出位置，`session.rs` 里与 `tests/session.rs` 完全重复
-> 的 3 个仓储测试已删除、独有的 cycle 测试保留。另有一处顺带修正：
-> `cell_at` 原来按网格原点换算、没补字体留白，点击会偏约 3 列，
-> 现在按卡片原点 + 留白换算。未验证：真实桌面上的分隔线拖动手感
-> 与多 pane 下的输入法候选框位置（无显示器 VM 上跑不了）。
+### Security invariants
 
-### 终端历史搜索
+- UI does not call process, filesystem, network, or secret APIs directly.
+- No UI control accepts arbitrary shell text for process execution.
+- No API key/configuration form is wired to durable storage until a dedicated secure-storage design
+  and implementation has been approved.
+- No source or terminal context leaves the process automatically.
+- All install actions show exact source, program, args, destination, side effects, confirmation,
+  bounded logs, and recovery path before anything executes.
 
-- 搜索数据明确覆盖滚动历史，而不是只对当前 `Frame` 搜索。
-- 支持上一个/下一个匹配、大小写选项和正则模式；无效正则应给出可见错误，不崩溃。
-- 搜索结果能定位到历史行，滚动位置与高亮保持一致。
-- 大历史搜索要测耗时和内存；避免每次按键都复制整份 Frame 或重复扫描不变内容。
+### Engineering invariants
 
-> 2026-11-11 进展：历史搜索已落地。`src/io/history_search.rs`
-> 走 `alacritty_terminal` 的 `RegexSearch` / `Term::search_next`
-> 直接扫网格（含 10,000 行 scrollback），不拼整份文本、不新增
-> `regex` 依赖；字面模式转义元字符，大小写用 `(?i)` / `(?-i)`
-> 前缀绕过内置智能大小写；无效正则的构建错误存在
-> `SearchState.error`，搜索条 label 显示「正则错误：…」，不崩溃、
-> 不清空查询词与开关。匹配以绝对行号（`HistorySpan`，负数为历史行）
-> 保存，上限 1000 条；步进时按 `Frame.display_offset` 换算滚动量，
-> 把目标行滚进可见区再高亮；大小写切 `Alt+C`、正则切 `Alt+R`，
-> 搜索条里也有可点的 `Aa` / `.*` 开关。重扫有缓存守卫：查询词、
-> 选项与帧快照 `Arc` 指针都没变时直接复用；新 PTY 输出到达时
-> `drain_events` 在刷新后重算；滚动只同步缓存帧指针，不重扫。
-> 顺带修正一处旧行为：原来高亮只在 `grid_layer` 的 `focused`
-> 为真时画，而搜索条打开时它恒为假，导致边打字边看不到匹配，
-> 现在高亮只按焦点 pane 判定。门禁：fmt、结构检查、clippy
-> `-D warnings`、cargo test 201 通过 / 0 失败（基数 190，
-> 删 3 个已无调用方的可见帧 `find` 测试，新增 14 个）、cargo
-> build 全部通过。10k 行单次全量搜索在测试里 < 2 秒
-> （`seq 1 10000`，断言在 `tests/search_history.rs`）。
-> 未验证：真实桌面上的搜索条开关点击手感与长历史下的逐键输入延迟。
+- `domain/` remains pure; `app/` orchestrates; `io/` owns system boundaries; `ui/` renders.
+- Existing non-UI user changes are preserved.
+- Stable debug selectors cover every newly interactive element.
+- Comments explain only non-obvious constraints or safety boundaries. Do not add file-header
+  boilerplate, timestamp blocks, or narration of obvious rendering code.
 
-### OSC 133 Shell Integration
+---
 
-逐步解析常用 OSC 133 标记，区分提示符开始、命令输入、命令执行和命令结束/退出状态。将命令耗时、失败状态标记、命令间跳转建立在可靠的边界数据上。
+## 2. Current-State Mapping
 
-- 先做协议解析与单元测试，再逐个验证 Bash、Zsh、Fish 的集成脚本或用户配置方式。
-- Shell 未安装集成脚本或未发标记时，终端必须保持正常工作；不能假定每个 shell 都支持。
-- 不从普通文本猜测退出码，也不把终端输出当成可信命令元数据。
+| Current surface | Current file(s) | Target replacement | Migration rule |
+| --- | --- | --- | --- |
+| Header | `src/ui/header.rs` | Final 62px header | Keep brand/theme actions; add project context and clear global action placement. |
+| Session tabs | `src/ui/sidebar.rs` | 43px canvas tab strip | Tabs contain tabs only. Remove project breadcrumb/settings from this strip. |
+| Current sidebar | `src/ui/sidebar.rs` | 236px session rail | Sessions are grouped; pane leaves must not appear as independent tabs. |
+| Terminal shell | `src/ui/workspace.rs`, `terminal.rs`, `ui/mod.rs` | Canvas + 42px path toolbar | Preserve real pane rendering; recalculate exact grid geometry. |
+| Agent sidebar | `src/ui/agent_sidebar.rs`, `assistant_panel.rs` | 315px opt-in Inspector | Replace old card/sidebar framing; tab views are mutually exclusive. |
+| Session inspector | `src/ui/inspector.rs` | Remove/consolidate into Inspector | Avoid two competing right-side panel systems. |
+| Task list | `src/ui/agent_sidebar.rs` | Inspector Tasks / Shell commands group | Keep OSC 133 data but rename and separate it from Agent task state. |
+| Changes panel | `src/ui/changes_panel.rs` | Inspector Changes | Keep read-only Git operations and diff semantics. |
+| Settings | `src/ui/settings/*.rs` | Persistent-header settings page | Reorder categories; create Siskin Agent vs External Providers split. |
+| Agent Provider catalog | `src/domain/agent_catalog.rs`, `app/agent_providers.rs` | External Providers settings | Preserve discovery/install preview, but do not imply Adapter enabled. |
 
-> 2026-11-11 进展：OSC 133 已落地。上游解析层把 133 当未知序列丢弃，
-> 所以 `Pty::spawn` 不再用 `EventLoop`，改走自有读线程
-> （`src/io/pty_read.rs` + `src/io/pty_channel.rs`）：`libc::poll`
-> 读 PTY 主端、分段写回、子进程退出与 `drain_on_exit`、同步更新超时，
-> 行为与上游 `EventLoop::spawn` 逐项对齐，只有一处有意不同：退出时
-> 先 drain 残留输出再发 `ChildExit`（上游反过来），否则消费端可能在
-> drain 完成前看到退出 + 空队列就去读帧，`seq 1M` 的 2ms 测试在并行
-> 负载下因此抖动失败过一次（单跑 2.05 秒通过，改顺序后复跑通过）；
-> （`src/io/osc133.rs`，只观测、不剥离，跨分片、超长复位）与行号锚定
-> （按标记偏移分段 `advance`，每到标记处读锁内光标行；行号是单调
-> 稳定行 = `history_size + 视口行 - display_offset`，否则滚进历史后
-> 会整体偏大——该坐标系由 `OfflineScreen` 探针实测确认）。
-> `VtEvent::ShellMark` 经 `drain_events` 按序进每会话命令记录
-> （`src/domain/shell_marks.rs`，A/B/C/D 状态机，上限 100 条、
-> 超了丢最老；退出码只认 `D` 参数；无标记时全空是合法态）。
-> 命令间跳转：`Ctrl+Shift+Up/Down`（命令面板也可查），目标命令滚到
-> 可见区顶部；失败命令（退出码存在且非 0）只在记录里标失败，不做新面板。
-> Shell 配置见 `docs/shell-integration.md`：Bash（5.2.21）与 Zsh（5.9）
-> 的片段已在真实交互式 shell 上验证，`false` 均正确报 `D;1`；
-> Bash 的 `C` 靠 `DEBUG` trap 实现，`PROMPT_COMMAND` 内部命令会再
-> 触发一次 `C`，耗时不准（`A`/`B`/`D`/退出码不受影响）；
-> Fish 本机未装，文档里的片段标为未验证。
-> 门禁：fmt、结构检查、clippy `-D warnings`、cargo test 224 通过 /
-> 0 失败（基数 201，新增 23 个）、cargo build 全部通过。
-> 回归重点（PTY 测试）全部通过，包括 `seq 1M` 与退出码、resize。
+---
 
-### 标签体验
+## 3. Implementation Sequence
 
-- 标签拖动排序和显式重命名。
-- 保留已有的关闭确认与会话快照恢复，不重复实现。
-- 自定义快捷键及冲突检测暂缓，先稳定现有按键责任链与默认映射。
+All steps are serial unless explicitly marked otherwise. Do not begin the next step until its
+visual and automated exit criteria are met.
 
-> 2026-11-11 进展：标签拖动排序与显式重命名已落地。拖拽选的是
-> 手动鼠标事件方案（b），不是 GPUI 的 `on_drag`：查过 vendored
-> GPUI（rev c427327，`crates/gpui/src/elements/div.rs`），`on_drag`
-> 要求给拖拽物构造一个 `Entity<W: Render>` 拖拽视图，只为在同一
-> 根 tab 条内换位要多搭一套视图，不值；手动方案复用分隔线拖动
-> 已有的 `on_mouse_down` / `on_mouse_move` / `on_mouse_up` 模式：
-> 按下记起始标签，移过别的标签时当场换位（live reorder），松开
-> 结束，被拖标签半透明；换过位后松开合成的 click 会吞掉，不顺
-> 手把拖到的标签选了。不做拖出窗口成新窗口、不做跨窗口。
-> 重命名是双击标签进内联编辑（`ClickEvent::click_count() == 2`），
-> 命令面板也有「重命名当前标签」（`Action::RenameSession`，无快捷
-> 键）；回车/Tab 提交，Esc 取消，清空提交清除显式名；失焦提交
-> （点别的标签、点进终端、切页面、新建、关闭时提交，点正在改的
-> 标签本身继续改）；方向键、Home/End、Shift 选区、`Ctrl+A` 全选，
-> 输入法与剪贴板复用 `editor()` 入口。点按定位光标暂不支持。
-> 模型层在新文件 `src/app/tab_ops.rs`（`session.rs` 已到 400 行
-> 上限，只加了 `custom_title` 字段、`display_title` 搬了过去）：
-> `Sessions::move_session`（越界/原地移动是空操作不报错，active
-> 按移动后活动会话的 id 重算）、`Session::rename` 与
-> `custom_title: Option<String>`，`display_title` 优先级是显式名
-> > 目录名回退（显式名哪怕是「终端」也照显）。移动与改名走
-> `mark_dirty` → 防抖落盘，与选会话同一条路。快照
-> `SessionSnapshot` 加 `custom_title: Option<String>`
-> （`#[serde(default)]`，老快照无此字段正常加载）；标签顺序即
-> `sessions` 向量顺序，恢复时照向量重建，不另存顺序字段。分屏
-> 不受影响：移动只改向量顺序不改 id，`active_pane` 与各标签的树
-> 都不动，有回归测试（分屏标签移位后 `session()` 仍是原焦点
-> pane）。门禁：fmt、结构检查、clippy `-D warnings`、cargo test
-> 239 通过 / 0 失败（基数 224，新增 15 个：模型层 8 个、
-> 快照 2 个、GPUI 集成 5 个，含真实鼠标拖拽与双击改名模拟）、
-> cargo build 全部通过。未验证：真实桌面上的拖拽手感与双击改名
-> 手感（无显示器 VM 上跑不了）。
+### Step 1 — Freeze the final interaction contract
 
-## 8. P4：兼容性与工程稳定性
+**Goal:** Convert the latest HTML interaction into an implementation-ready state inventory.
 
-### 终端兼容性矩阵
+**Files to inspect/update**
 
-用固定输入、预期状态与测试脚本覆盖：
+- `docs/design/index.html`
+- `docs/design/siskin-v1-redesign.md`
+- `.claude/skills/siskin-ui-redesign/SKILL.md`
+- Add `docs/design/native-state-matrix.md`
 
-- OSC 133：标记解析、命令状态和退出码。
-- OSC 52：默认仅写剪贴板的安全策略及拒绝路径。
-- OSC 8：链接开始/结束、点击位置和 URI 白名单。
-- 鼠标协议：普通模式、SGR/X10 报告、vim/tmux 等交互程序。
-- 256 色、true color、光标形状、宽字符和字体回退。
-- `TERM` / `COLORTERM` 的实际值，以及窗口 resize 后 `stty size` 与应用行为。
-- Bash、Zsh、Fish，vim、tmux、htop 等常用程序。
+**Tasks**
 
-在 X11 和 Wayland 分开记录结果。未验证的平台或协议标为未验证，不宣称完全兼容。
+1. List every final HTML interactive control, source state, target state, keyboard path, and
+   disabled/empty/error state.
+2. Eliminate duplicate or ambiguous controls from HTML before native work begins.
+3. Confirm the settings pages contain complete product states, not “demo”, “coming soon”, or
+   “being designed” language.
+4. Document the exact interaction boundaries for unavailable runtime functions:
+   configuration state is allowed; fake execution/result state is not.
+5. Capture HTML screenshots at 1440×900 and 960×640 for each required page/state.
 
-### 异常、资源与发布
+**Verification**
 
-- 覆盖 shell 不存在、PTY 派生失败、子进程异常退出、D-Bus 不可用、配置损坏和窗口关闭。
-- 检查 10,000 行历史与长时间运行的内存增长；整形缓存、事件队列和搜索结果都应有清晰上限或淘汰策略。
-- 维护 Ubuntu/Debian `.deb`、图标、桌面入口、安装与卸载验证。
-- 单元测试覆盖 VT 状态、快捷键、配置和会话快照；PTY 集成测试验证输出、退出码与 resize；桌面验收覆盖输入法及 X11/Wayland。
+```bash
+node --check /tmp/opencode/siskin-demo.js
+# Start a local static server; open final HTML in a fresh tab.
+git diff --check -- docs/design
+```
 
-> 2026-11-11 进展：P4 已落地。兼容性矩阵见 `docs/compat-matrix.md`：
-> OSC 133 引用 P3 测试与 `docs/shell-integration.md`（Fish 未验证）；
-> OSC 52 写接受、读拒绝、非法 base64 丢弃（`OnlyCopy`，离线与真实
-> PTY 各一测）；OSC 8 两段链接、点击位置与白名单（`javascript:` 点击
-> 被拦截并提示）；鼠标 SGR/X10 报告离线与真实 PTY 双覆盖
-> （`cat` 收到的字节精确比对，Shift 留给选区）；256 色/true color 断言
-> 帧颜色值；光标形状 DECSCUSR 1–6；宽字符补混合行光标列对齐；
-> `TERM`/`COLORTERM`/`TERM_PROGRAM`/`TERM_PROGRAM_VERSION` 真实 PTY
-> 断言为 `xterm-256color`/`truecolor`/`siskin`/`0.2.0`；resize 后
-> `stty size` 与网格行数、输出继续流动；Zsh 5.9 与 tmux 3.4（开
-> mouse 后出现 `SGR_MOUSE`）真实 PTY 验证。异常恢复：
-> shell 不存在解析失败不 panic、PTY 派生返回 Err；`kill -9 $$` 报
-> `ChildExit(None)` 不谎报 0，`exit 137` 原样报 `Some(137)`；无
-> D-Bus 时上报 `MenuState::Unavailable` 不崩溃；配置损坏整份走默认
-> 回退且不覆盖原文件、单条坏快照只丢那一条（P4 新增宽容反序列化）；
-> 窗口关闭模型层（确认/取消/关最后一会话）由已有 `tests::layout`
-> 测试覆盖。内存上限已审计成表（见矩阵文档）：历史 10,000 行、
-> 整形缓存 512 项/4 MiB、搜索 1000 条、命令记录 100 条、配置 64 KiB；
-> 事件队列与会话数是评估后保留的无界设计；`seq 1M` 实测历史恰好
-> 10,000 行、RSS 增长单跑 17.3 MiB、全套并行 31.8 MiB，上界 64 MiB。
-> 打包已验证：`scripts/build_deb.py` 打出 `siskin_0.2.0_amd64.deb`
->（9,040,694 字节），`dpkg-deb --info/--contents` 与解包校验通过，
-> 真实 `dpkg -i --force-depends`（只缺声明依赖 `librsvg2-common`）
-> 安装成功、`dpkg -r`/`--purge` 卸载干净；`desktop-file-validate` 与
-> `lintian` 本机未装，记未验证。P4 回归还修了两个 bug：
-> X10 纯点击模式的松开曾误发一条形似按下的报告（`src/io/keys.rs`）、
-> `file://` 注释与代码不符（只改注释）；另给剪贴板写队列加了 64 条
-> 上限。门禁：fmt、结构检查、clippy `-D warnings`、cargo test
-> 269 通过 / 0 失败（基数 239，新增 30 个）、cargo build 全部通过。
-> 未验证：X11/Wayland 下的窗口呈现、字体回退、输入法、分屏/标签手感、
-> 真实桌面菜单；Fish、vim、htop（本机未装）；`fork` 层失败注入；
-> OSC 8 `http(s)` 的真实打开；GUI 基线 S1–S7 仍未测。
+**Exit criteria**
 
-## 9. P5：暂缓评估的能力
+- State matrix and screenshots exist.
+- HTML contains no unused icon-only action without an explicit user outcome.
+- HTML contains no “Demo/演示/示例/正在设计” product text.
+- User approves the final HTML state inventory.
 
-这些能力不进入当前性能与主力终端打磨的关键路径。等核心体验有数据支撑后，再按真实需求评估：
+**Rollback**
 
-- 内置 SSH、密钥管理和连接复用。
-- Kitty Graphics Protocol 与 Sixel。
-- 更完整的会话管理和跨平台安装包。
+No Rust changes. Revert only design artifacts if approval changes.
 
-开始其中任一项前，先明确用户场景、依赖范围、安全边界和可维护成本。
+---
 
-> 2026-11-11 进展：评估完成，未实现。评估记录见 `docs/p5-evaluation.md`：
-> 仓内现状已盘点——SSH 零代码零依赖（只靠系统 `ssh` 子程序）、
-> Kitty/Sixel 在 `alacritty_terminal 0.26.0` + `vte 0.15.0` 里被静默丢弃、
-> `Frame`/`CellView` 无图像层、会话快照只记标题与目录、
-> 安装包只有 Ubuntu/Debian `.deb` 单一路。结论：SSH 暂缓
-> （远程开发场景明确时先做外调系统 `ssh` 的最小版）、
-> Kitty 图形协议可考虑为下一轮候选第一位（只做 Kitty，不做 Sixel）、
-> 会话管理只补分屏布局恢复可考虑（不做工作区）、
-> macOS/Windows 安装包明确不建议。
-> 本次只动文档，零代码改动；门禁 cargo test 269 通过 / 0 失败。
+### Step 2 — Introduce a typed Workspace UI state model
 
-## 10. 推荐开发顺序
+**Goal:** Make the final shell representable before moving views.
 
-1. 增加 FPS、Frame Time、P95、Shape Time、Frame Build Time 与 PTY 输出指标，采集未优化基线。
-2. 为文本整形实现有界缓存，覆盖完整缓存键与淘汰/失效测试，并用真实 Unicode 样例衡量收益。
-3. 评估 `Arc<Frame>`，再修正 PTY 更新路径：脏会话刷新、唤醒合并、2–4ms 实验窗口与单轮一次 GPUI 通知。
-4. 进入日常体验：先实现分屏和完整历史搜索，再做 OSC 133 命令状态与导航、标签拖动排序。
-5. 持续补齐兼容性矩阵、异常恢复、内存上限和桌面发布验证。
+**Files**
 
-每一步都先做最窄的测试和场景测量；发现收益不明显或复杂度失控时，停止扩展并保留已验证的简单实现。
+- Add `src/domain/workspace_ui.rs`
+- Update `src/domain/mod.rs`
+- Update `src/app/mod.rs`, `src/app/state.rs`, `src/app/workspace_ops.rs`
+- Add `src/tests/workspace_ui.rs`, register it in `src/tests/mod.rs`
 
-## 11. 每项变更的完成条件
+**Tasks**
 
-- 有针对该行为的单元或集成测试；热路径优化另有计数断言或可重复基准。
-- 与变更相关的 Unicode、协议、安全边界及异常状态都已覆盖。
-- 报告真实运行的验证命令、测试场景和测量结果；没有运行的项目明确标注。
-- 不把未验证的 Kitty/Sixel、TERM 环境或 Wayland 行为写成已支持。
-- 不顺手做全仓重构、无关格式化或新依赖升级。
+1. Define pure state for current project label/path, selected Inspector tab, Inspector open state,
+   and workspace display mode.
+2. Make mutually exclusive states impossible: Inspector is one container; Assistant/Tasks/Changes
+   are its tabs, not parallel sidebars.
+3. Preserve current pane focus separately from Inspector visibility.
+4. Define pure transitions for opening/closing Inspector, selecting Inspector tabs, entering
+   Settings, returning to terminal, and opening Siskin Agent configuration.
+5. Do not add model/API key persistence or runtime execution state in this step.
+
+**Tests first**
+
+- Default state is terminal canvas + Inspector closed.
+- Opening Inspector preserves active pane id.
+- Selecting Tasks/Changes opens Inspector and selects exactly one tab.
+- Closing Inspector retains prior pane focus.
+- Entering Settings hides Inspector visually but retains its selected tab for restoration.
+
+**Verification**
+
+```bash
+cargo test --locked workspace_ui --no-default-features
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+**Exit criteria**
+
+- Typed state has no dependency on GPUI.
+- Existing `AgentPanelState` is either migrated or clearly deprecated with no dual source of truth.
+
+---
+
+### Step 3 — Rebuild the terminal-first shell
+
+**Goal:** Native default terminal view matches the HTML spatial contract.
+
+**Files**
+
+- `src/ui/header.rs`
+- `src/ui/sidebar.rs`
+- `src/ui/workspace.rs`
+- `src/ui/mod.rs`
+- `src/ui/terminal.rs`
+- `src/tests/views.rs`, `src/tests/layout.rs`
+
+**Tasks**
+
+1. Build the exact shell hierarchy: 62px header, 236px session rail, 43px tab strip, 42px path
+   toolbar, terminal canvas, status bar.
+2. Header contains brand, project context, theme controls, settings action, and “New Agent” entry.
+3. Session rail groups Siskin Agent, external agent sessions (empty until implemented), terminal
+   sessions, and global actions; preserve session switching behavior.
+4. Canvas tabs contain only tabs and tab actions. Project path never appears in tab strip.
+5. Path toolbar contains cwd/breadcrumb, scrollback search, and Inspector opener only.
+6. Recalculate `refresh_metrics` and terminal bounds using actual chrome sizes and conditional
+   rail/Inspector widths. No legacy gutter constants or stale header offsets remain.
+7. Preserve current terminal mouse, IME, grid, selection, scrollback, and pane split behavior.
+
+**Tests first**
+
+- Default native view has session rail, tabs, toolbar, terminal grid, no Inspector.
+- Grid bounds begin below actual header/tab/toolbar and right of actual session rail.
+- Session rail selection focuses correct tab/pane.
+- New terminal inherits cwd and returns keyboard focus to terminal.
+- At 960×640 Inspector is hidden before terminal content is squeezed.
+
+**Desktop visual evidence**
+
+- Light default terminal screenshot at reference viewport.
+- Dark default terminal screenshot at reference viewport.
+- 960×640 terminal screenshot.
+
+**Verification**
+
+```bash
+cargo test --locked views layout panes session --no-default-features
+cargo build --locked
+python3 scripts/capture_window.py <window-id> /tmp/opencode/siskin-shell.png
+```
+
+**Exit criteria**
+
+- Visual comparison matches HTML hierarchy and proportions.
+- No black selected tabs, permanent right panel, mixed tab/breadcrumb row, or card-framed terminal.
+
+---
+
+### Step 4 — Replace the right-side panels with one Inspector
+
+**Goal:** Build the 315px opt-in Inspector without competing legacy panels.
+
+**Files**
+
+- `src/ui/agent_sidebar.rs` → replace/rename to Inspector shell
+- `src/ui/assistant_panel.rs`
+- `src/ui/changes_panel.rs`
+- `src/ui/inspector.rs` → merge/remove after migration
+- `src/app/agent_sidebar.rs`
+- `src/tests/agent_sidebar.rs`, `src/tests/git_changes.rs`, `src/tests/views.rs`
+
+**Tasks**
+
+1. Introduce one 315px Inspector shell with Assistant, Tasks, and Changes tabs plus close action.
+2. Remove glass-card treatment, shadow, duplicated title bars, and permanent panel behavior.
+3. Assistant tab is a truthful Siskin Agent configuration/context state only:
+   no fake conversation, no model claim, no Git empty state.
+4. Tasks tab visually groups:
+   - Siskin Agent tasks: explicit “no tasks / runtime not configured” state;
+   - Shell commands: current OSC 133 entries with clear source label.
+5. Changes tab reuses read-only Git status/diff implementation.
+6. Consolidate or remove old session inspector to eliminate duplicated right-side information
+   architecture.
+
+**Tests first**
+
+- Inspector defaults closed.
+- Tabs are mutually exclusive.
+- Tasks tab labels shell state as OSC 133 command state.
+- Changes tab retains existing non-repository, clean, list, diff, and untracked states.
+- Assistant tab contains no Git state and no fake Agent transcript.
+
+**Desktop visual evidence**
+
+- Assistant configuration state screenshot.
+- Tasks screenshot.
+- Changes list and diff screenshots.
+
+**Exit criteria**
+
+- Exactly one right-side contextual container exists.
+- `Ctrl+Shift+I` and visual Inspector action share the same transition.
+
+---
+
+### Step 5 — Rebuild Settings IA and native interactions
+
+**Goal:** Settings match final HTML structure and all page interactions are native-client semantics.
+
+**Files**
+
+- `src/settings.rs`
+- `src/ui/settings/mod.rs`
+- `src/ui/settings/appearance.rs`
+- `src/ui/settings/fonts.rs`
+- `src/ui/settings/shell.rs`
+- Add `src/ui/settings/agent.rs`, `src/ui/settings/providers.rs`, `src/ui/settings/about.rs` if
+  needed to keep file limits clean
+- `src/app/prefs_ops.rs`
+- `src/tests/views.rs`, `src/tests/preferences.rs`
+
+**Tasks**
+
+1. Keep header visible on Settings and use a 236px settings category rail.
+2. Final categories: General, Appearance, Terminal & Font, Siskin Agent, External Providers,
+   Shortcuts, About & Diagnostics.
+3. Implement native font picker using `cx.text_system().all_font_names()` plus existing mono font
+   filtering and searchable selection. Do not use browser APIs.
+4. Font choice applies immediately, recomputes terminal metrics/PTY size, and persists via existing
+   preferences workflow.
+5. Siskin Agent page contains complete configuration UI states only:
+   runtime readiness, model dependency form, context policy, permission policy, task queue,
+   diagnostics. Do not persist API keys or perform network calls in this UI-only migration.
+6. External Providers page separates discovered executable, install plan availability, and Adapter
+   state. Never label installed CLI as enabled adapter.
+7. About & Diagnostics shows truthful version, configuration location, terminal backend, Git mode,
+   and Siskin Agent configuration status.
+8. Save labels use actual existing persistence state; no fake “saved” state.
+
+**Tests first**
+
+- System mono font list is searchable and selection updates active font/metrics.
+- Settings page does not send arrow/input events to terminal.
+- Siskin Agent settings never start external CLI.
+- Provider install preview requires confirmed typed plan and uses no arbitrary shell text.
+- Save label represents current window / saving / saved / failure truthfully.
+
+**Desktop visual evidence**
+
+- Appearance, Terminal & Font picker, Siskin Agent, Providers, and Diagnostics screenshots.
+
+**Exit criteria**
+
+- Every final HTML settings route has a native counterpart with a real or clearly constrained state.
+- No “demo / example / in design” copy remains in production UI.
+
+---
+
+### Step 6 — Integrate final theme tokens and icon language
+
+**Goal:** Native app matches HTML light/dark identity and meets contrast constraints.
+
+**Files**
+
+- `src/theme/palettes.rs`
+- `src/theme/tests.rs`
+- `src/theme/glass.rs`
+- `src/ui/icons.rs`
+- affected UI files
+
+**Tasks**
+
+1. Finalize Paper/Graphite palettes against final HTML tokens; do not modify a color in isolation.
+2. Test text, cursor, accent, border, glass and terminal ANSI contrast at all supported opacity
+   levels.
+3. Map existing common actions to a consistent Lucide-like 1.5–2px stroke vocabulary in
+   `src/ui/icons.rs`.
+4. Replace mixed Unicode/emoji/fill icon usage on final surfaces; plain `+`, `×`, and text labels
+   remain acceptable when they are clearer than icons.
+5. Remove unapproved glass/shadow/card styling from terminal shell and Inspector.
+
+**Verification**
+
+```bash
+cargo test --locked theme --no-default-features
+cargo test --locked --no-default-features
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+**Exit criteria**
+
+- All contrast and glass tests pass.
+- Light/dark screenshots visually match final HTML tone and hierarchy.
+
+---
+
+### Step 7 — Desktop acceptance and cleanup
+
+**Goal:** Prove the native UI matches the final HTML and remove transitional paths.
+
+**Tasks**
+
+1. Launch native app on X11/Wayland desktop and capture every required state.
+2. Compare each capture with HTML at matching viewport. Record remaining deviation, owner, and
+   reason; no untracked visual mismatch is accepted.
+3. Remove obsolete Agent-sidebar and legacy Inspector code only after the new Inspector has full
+   test coverage.
+4. Update `README.md`, `docs/agent-sidebar.md`, `docs/git-changes.md`, and changelog to describe
+   only shipped behavior.
+5. Re-run full Definition of Done.
+
+**Verification**
+
+```bash
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --no-default-features
+cargo build --locked
+python3 scripts/check_structure.py --max-lines 400 --max-fn-lines 60
+git diff --check
+```
+
+**Exit criteria**
+
+- All required screenshots captured and reviewed.
+- Full checks pass.
+- No UI documentation claims unavailable Siskin Agent execution or Provider Adapter support.
+
+---
+
+## 4. Dependency Graph
+
+```text
+Step 1 (final contract)
+  └─ Step 2 (typed workspace state)
+       └─ Step 3 (terminal-first shell)
+            └─ Step 4 (single Inspector)
+                 ├─ Step 5 (settings IA)
+                 └─ Step 6 (theme/icon polish)
+                      └─ Step 7 (desktop acceptance + cleanup)
+```
+
+Steps 5 and 6 can proceed in parallel only after Step 4 is merged, provided separate branches or
+worktrees are used and both rebase on the same Inspector/state contract before integration.
+
+---
+
+## 5. Plan Mutation Protocol
+
+- **Insert a step:** Add an ID between dependencies (for example `4a`) and state which exit
+  criterion caused the insertion.
+- **Split a step:** Preserve its original invariants and redistribute each test/visual criterion.
+- **Skip a step:** Document why its user-visible state is no longer required and remove related
+  HTML state before removing native work.
+- **Change scope:** Update both `docs/design/index.html` and this plan before changing Rust.
+- **Discovery of unavailable runtime:** Keep UI truthful, mark it as out of scope, and do not use
+  external Provider behavior as a substitute.

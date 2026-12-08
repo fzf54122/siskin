@@ -29,15 +29,17 @@ fn splitting_creates_a_second_pane_without_a_second_tab(cx: &mut TestAppContext)
     assert_eq!(active, second);
     assert_eq!(read(&view, cx, |app| app.session().id), second);
     assert_ne!(first, second);
-    // 两叶左右并排：同高同顶，宽各约一半（1240 宽减 4px 分隔线）。
+    // 两叶左右并排：同高同顶，宽各约一半，和实际 pane_area 对齐。
     let bounds = read(&view, cx, |app| app.pane_bounds.clone());
+    let area = read(&view, cx, |app| app.pane_area);
     assert_eq!(bounds.len(), 2);
     let left = bounds[&first];
     let right = bounds[&second];
     assert_eq!(left.origin.y, right.origin.y);
     assert_eq!(left.size.height, right.size.height);
-    assert!((left.size.width.as_f32() - 618.).abs() < 1.);
-    assert!((right.size.width.as_f32() - 618.).abs() < 1.);
+    let usable_width = area.size.width.as_f32() - 4.;
+    assert!((left.size.width.as_f32() - usable_width / 2.).abs() < 1.);
+    assert!((right.size.width.as_f32() - usable_width / 2.).abs() < 1.);
     assert_eq!(right.origin.x, left.origin.x + left.size.width + px(4.));
     assert!(cx.debug_bounds("pane-divider").is_some());
     // 各叶按自己的区域算行列，不再是整窗尺寸。
@@ -48,7 +50,9 @@ fn splitting_creates_a_second_pane_without_a_second_tab(cx: &mut TestAppContext)
         )
     });
     assert_eq!(left_columns, right_columns);
-    let full_columns = read(&view, cx, |app| app.metrics.columns(1240.));
+    let full_columns = read(&view, cx, |app| {
+        app.metrics.columns(area.size.width.as_f32())
+    });
     assert!(left_columns.unwrap() < full_columns);
 }
 
@@ -68,7 +72,12 @@ fn focus_cycles_between_panes_and_closing_keeps_the_other(cx: &mut TestAppContex
     view.update(cx, |app, _| app.dispatch(Action::FocusPrevPane));
     assert_eq!(read(&view, cx, |app| app.active_pane), ids[2]);
     // 关掉焦点 pane（叶 2）：剩下 0、1，焦点落到相邻叶 0。
-    view.update(cx, |app, _| app.dispatch(Action::ClosePane));
+    view.update(cx, |app, _| {
+        app.dispatch(Action::ClosePane);
+        // 异步 PTY 在整套回归中可能已上报运行任务。测试要验证分屏
+        // 树收缩，而不是确认框本身（由 layout 测试覆盖），因此确认。
+        app.confirm_close();
+    });
     redraw(cx);
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 2);
     assert_eq!(
@@ -78,8 +87,13 @@ fn focus_cycles_between_panes_and_closing_keeps_the_other(cx: &mut TestAppContex
     assert_eq!(read(&view, cx, |app| app.active_pane), ids[0]);
     assert_eq!(read(&view, cx, |app| app.session().id), ids[0]);
     // 剩下的叶回到整窗宽度：行列按单叶重算。
-    let full_columns = read(&view, cx, |app| app.metrics.columns(1240.));
-    view.update(cx, |app, _| app.dispatch(Action::ClosePane));
+    let full_columns = read(&view, cx, |app| {
+        app.metrics.columns(app.pane_area.size.width.as_f32())
+    });
+    view.update(cx, |app, _| {
+        app.dispatch(Action::ClosePane);
+        app.confirm_close();
+    });
     redraw(cx);
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 1);
     assert_eq!(read(&view, cx, |app| app.session().columns), full_columns);

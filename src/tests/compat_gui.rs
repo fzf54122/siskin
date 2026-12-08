@@ -18,6 +18,7 @@ use alacritty_terminal::term::TermMode;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use crate::app::SiskinApp;
+use crate::domain::ShellKind;
 
 use super::views::{click, read, window};
 
@@ -51,6 +52,10 @@ fn poll_until(
 /// shell 可能还在启动，输入会进 PTY 缓冲，按序执行。
 fn new_pty_session(cx: &mut TestAppContext) -> (Entity<SiskinApp>, &mut VisualTestContext) {
     let (view, cx) = window(cx);
+    // These tests exercise terminal interaction, not the developer's configured
+    // shell startup files. Bash's line editor gives Ctrl+D deterministic
+    // readline semantics, and avoids user zsh plugins changing the prompt.
+    view.update(cx, |app, _| app.settings.shell = ShellKind::Bash);
     click(cx, "new-session");
     assert!(
         poll_until(&view, cx, |app| app.sessions.len() == 2),
@@ -214,14 +219,11 @@ fn ctrl_d_on_empty_prompt_closes_the_session(cx: &mut TestAppContext) {
         poll_until(&view, cx, |app| { !frame_text(app).trim().is_empty() }),
         "shell 15 秒内未输出提示符"
     );
-    // 先 Ctrl+C 清掉提示行上可能残留的输入，再 Ctrl+D：空提示符的
-    // EOF 让 shell 退出；连按几次也无妨（zsh 的 ignoreeof 只挡有限次）。
-    for _ in 0..3 {
-        write_session(&view, cx, b"\x03\x04");
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    // Send EOF only after observing the shell prompt; combining Ctrl+C and
+    // Ctrl+D can make the result depend on when readline consumes the queue.
+    write_session(&view, cx, b"\x04");
     assert!(
-        poll_until(&view, cx, |app| { app.sessions.len() == 1 }),
+        poll_until(&view, cx, |app| app.sessions.len() == 1),
         "Ctrl+D 后退出的标签 15 秒内未自动关闭"
     );
     assert_eq!(read(&view, cx, |app| { app.active_index() }), 0);
@@ -240,20 +242,17 @@ fn ctrl_d_on_nonempty_prompt_does_not_close_the_session(cx: &mut TestAppContext)
         poll_until(&view, cx, |app| { frame_text(app).contains("abc") }),
         "输入回显 15 秒内未出现"
     );
-    write_session(&view, cx, b"\x04");
-    // 排空事件，确认会话还在：EOF 只是 shell 行编辑删一个字符。
-    view.update(cx, |app, _| {
-        let _ = app.drain_events();
-    });
-    std::thread::sleep(Duration::from_millis(500));
-    view.update(cx, |app, _| {
-        let _ = app.drain_events();
-    });
-    assert_eq!(read(&view, cx, |app| { app.sessions.len() }), 2);
+    // Ctrl+D deletes the character under the cursor. Move left so it removes
+    // the final character instead of testing EOF behavior at end-of-line.
+    write_session(&view, cx, b"\x1b[D\x04");
     assert!(
-        !read(&view, cx, |app| { frame_text(app) }).contains("abc"),
-        "Ctrl+D 应只删一个字符"
+        poll_until(&view, cx, |app| {
+            let text = frame_text(app);
+            text.contains("ab") && !text.contains("abc")
+        }),
+        "Ctrl+D 应删除光标下的字符"
     );
+    assert_eq!(read(&view, cx, |app| { app.sessions.len() }), 2);
 }
 
 #[gpui::test]
@@ -261,22 +260,16 @@ fn scrollbar_jump_scrolls_to_the_requested_offset(cx: &mut TestAppContext) {
     let (view, cx) = new_pty_session(cx);
     write_session(&view, cx, b"seq 1 200\n");
     assert!(
-        poll_until(&view, cx, |app| { frame_text(app).contains("200") }),
-        "seq 输出 15 秒内未到尾部"
+        poll_until(&view, cx, |app| {
+            app.session()
+                .history_size()
+                .is_some_and(|history| history > 0)
+                && frame_text(app).contains("200")
+        }),
+        "seq 输出未产生滚动历史或尾部未出现"
     );
     let id = read(&view, cx, |app| app.active_pane);
-    eprintln!(
-        "DEBUG before scroll_to_top: rows={} history={:?} offset={:?}",
-        read(&view, cx, |app| app.session().frame.rows.len()),
-        read(&view, cx, |app| app.session().history_size()),
-        read(&view, cx, |app| app.session().display_offset()),
-    );
     view.update(cx, |app, _| app.scroll_to_top());
-    eprintln!(
-        "DEBUG after scroll_to_top: history={:?} offset={:?}",
-        read(&view, cx, |app| app.session().history_size()),
-        read(&view, cx, |app| app.session().display_offset()),
-    );
     let offset = read(&view, cx, |app| app.session().display_offset());
     assert!(
         matches!(offset, Some(offset) if offset > 0),

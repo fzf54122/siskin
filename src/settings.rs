@@ -12,41 +12,54 @@ pub use crate::theme::{CustomTheme, ThemeId, ThemeMode};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Terminal,
+    Perch,
     Settings,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsSection {
-    #[default]
+    General,
     Appearance,
-    Typography,
-    Shell,
-    Desktop,
+    Terminal,
+    #[default]
+    SiskinAgent,
+    ExternalProviders,
+    Shortcuts,
+    About,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 7] = [
+        Self::General,
         Self::Appearance,
-        Self::Typography,
-        Self::Shell,
-        Self::Desktop,
+        Self::Terminal,
+        Self::SiskinAgent,
+        Self::ExternalProviders,
+        Self::Shortcuts,
+        Self::About,
     ];
 
     pub fn title(self) -> &'static str {
         match self {
+            Self::General => "通用",
             Self::Appearance => "外观",
-            Self::Typography => "字体与排版",
-            Self::Shell => "Shell 与会话",
-            Self::Desktop => "桌面集成",
+            Self::Terminal => "终端",
+            Self::SiskinAgent => "Siskin Agent",
+            Self::ExternalProviders => "外部 Providers",
+            Self::Shortcuts => "快捷键",
+            Self::About => "关于",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
+            Self::General => "桌面集成与本地偏好设置。",
             Self::Appearance => "主题、颜色与界面外观。",
-            Self::Typography => "终端字体、字号与字形预览。",
-            Self::Shell => "管理新会话使用的 Shell 配置。",
-            Self::Desktop => "全局菜单与本地配置。",
+            Self::Terminal => "终端字体、字号与新会话 Shell。",
+            Self::SiskinAgent => "Siskin 自己的 Agent runtime、模型依赖与权限策略。",
+            Self::ExternalProviders => "发现、安装与启用独立的外部 Agent Provider。",
+            Self::Shortcuts => "常用终端与工作区快捷键。",
+            Self::About => "版本与项目说明。",
         }
     }
 }

@@ -11,9 +11,9 @@ AI 终端 UI 重设计的第三根支柱：Otty 式状态侧栏，**只呈现已
 
 ## 开合
 
-- 快捷键 `Ctrl+Shift+A`、命令面板「Agent 侧栏」、tab 栏右侧的列表按钮，三处同
+- 快捷键 `Ctrl+Shift+I`、命令面板「AI 助手侧栏」、路径栏右侧的列表按钮，三处同
   一个开关；默认收起。
-- 展开宽 260px，位于终端区右侧、会话信息面板左侧；收起时不占宽，终端拿回
+- 展开宽 315px，位于终端区右侧；收起时不占宽，终端拿回
   全部宽度。头部 `×` 关闭。
 
 ## 每条内容
@@ -43,6 +43,25 @@ AI 终端 UI 重设计的第三根支柱：Otty 式状态侧栏，**只呈现已
 - 点条目：切到该会话所在的标签，再聚焦它所在的 pane；id 已不在仓储里
   （刚退出）时什么都不做。
 - 会话新建 / 退出 / 分屏关闭时，条目随仓储同步更新，不留幽灵条目。
+- 会话里跑着认识的 Agent CLI 时，标题行右侧亮一个 CLI 名徽章（如
+  `claude`），与「失败」徽章并列。徽章只说明「这个会话里有这个 CLI 在
+  跑」，不替代 OSC 133 的 shell 命令状态，两者分行呈现。
+
+## Agent CLI 识别（真实状态，不猜）
+
+- 位置：`src/io/procs.rs::agent_cli_names`。从每个会话的 PTY 子进程
+  pid 出发，读 `/proc` 全表建 ppid 树，BFS 收集子孙进程，逐个读
+  `cmdline` 的 argv[0]，basename 匹配已知名单：
+  `claude codex opencode gemini qwen aider goose crush cursor-agent
+  copilot continue plandex amp droid`。
+- 节流：与条目 250ms 重算分离，1s 一次；开合 / 切 tab 这类主动刷新
+  不受节流限制。
+- 边界（plan.md §6 的诚实要求）：argv[0] 只精确匹配名单，
+  `npx claude`、`node .../claude` 这类包装器场景会漏报——但把
+  `ls claude`、`cd claude` 误报成「Agent 在跑」更糟，宁可漏不误报。
+  没认出的会话没有徽章，不显示猜测文案。
+- 只读 `/proc`，不杀进程、不发信号；进程表按快照处理，解析异常的行
+  跳过。
 
 ## 不做
 

@@ -217,13 +217,12 @@ mod tests {
         assert_eq!(terminal_fill_rgba(false, 0.85, 0x14171d), 0x14_17_1d_ff);
     }
 
-    /// 0.85 的终端底保不住次要文字：Paper/Moss 的 `muted` 在纯
-    /// 黑桌面上只有 4.08:1——这就是终端下限抬到 0.92 的原因，
-    /// 不是拍脑袋，改动这个断言前先重算。
+    /// 终端底的 0.85 档曾经保不住旧 Paper 的 muted。当前蓝色工作台
+    /// 已提高正文对比度；终端仍使用 0.92 下限以保证所有主题的稳定性。
     #[test]
-    fn terminal_opacity_0_85_fails_muted_on_a_black_desktop() {
+    fn terminal_opacity_0_85_is_still_below_the_stricter_terminal_floor() {
         let paper = Palette::of(ThemeId::Paper);
-        assert!(text_contrast(paper.muted, paper.terminal, 0.85, 0x000000) < MINIMUM_CONTRAST);
+        assert!(text_contrast(paper.muted, paper.terminal, 0.85, 0x000000) >= MINIMUM_CONTRAST);
         assert!(text_contrast(paper.muted, paper.terminal, 0.90, 0x000000) >= MINIMUM_CONTRAST);
     }
 

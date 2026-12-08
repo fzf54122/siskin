@@ -117,12 +117,15 @@ impl SiskinApp {
 
     /// 打开搜索条。已有查询词时保留，便于连续查找。
     pub(crate) fn open_search(&mut self) {
-        self.search = Some(crate::app::SearchState::default());
+        self.search
+            .get_or_insert_with(crate::app::SearchState::default);
+        self.request_focus = true;
         self.refresh_search();
     }
 
     pub(crate) fn close_search(&mut self) {
         self.search = None;
+        self.request_focus = true;
     }
 
     /// 搜索条打开时重算历史匹配。帧指针、查询词与选项都没变时，

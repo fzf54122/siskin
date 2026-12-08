@@ -9,6 +9,61 @@
 
 ## 未发布
 
+### 新增（Agent CLI 识别：任务页徽章，plan.md P2 最小闭环第一块）
+
+- 会话里跑着认识的 Agent CLI 时，Agent 侧栏「任务」页该条目标题行右侧
+  亮一个 CLI 名徽章（如 `claude`），与「失败」徽章并列。徽章只说明
+  「这个会话里有这个 CLI 在跑」，不替代、不混淆 OSC 133 的 shell 命令
+  状态——plan.md §6 要求两者分开存储与呈现，这里徽章走 CLI 名、
+  命令状态走 OSC 133 记录。
+- 识别走 `io/procs.rs::agent_cli_names`：从会话 PTY 子进程 pid 出发，
+  读 `/proc` 全表建 ppid 树，BFS 收集子孙进程，逐个读 `cmdline` 的
+  argv[0]，basename 匹配名单（claude / codex / opencode / gemini /
+  qwen / aider / goose / crush / cursor-agent / copilot / continue /
+  plandex / amp / droid，带 `-版本` 后缀的名字也认）。
+- 探测节流与条目重算分离（1s vs 250ms）：`/proc` 全表遍历不跟帧率
+  同频；开合 / 切 tab 这类主动刷新不受节流限制。
+- 边界：argv[0] 只精确匹配名单，`npx claude`、`node .../claude` 会漏报，
+  但 `ls claude`、`cd claude` 不会误报成「Agent 在跑」——宁可漏不误报，
+  状态必须真实。没认出的会话没有徽章，不显示猜测文案。
+- 只读 `/proc`，不杀进程、不发信号；进程表按快照处理，坏行跳过。
+- 代码落点：探测在 `src/io/procs.rs`（含真实进程单测），条目字段
+  `AgentEntry::agent` 与节流常量在 `domain/agent_sidebar.rs`，扫描编排
+  在 `app/agent_sidebar.rs::refresh_agent_sidebar`，徽章渲染在
+  `ui/agent_sidebar.rs`；契约已并入 `docs/agent-sidebar.md`。
+- 测试：`exec -a claude sleep` 的真实进程识别与不误报 stat 解析、
+  `tests/agent_sidebar.rs` 的真实 PTY 端到端（条目带 agent、普通会话
+  不误标）与徽章渲染（命中出 / 未命中不出），共 6 例；全量 372 例通过。
+
+### 新增（Git 变更页接入只读状态与 diff，plan.md P5 第一块）
+
+- 「变更」页从占位提示变成真实数据：tab 打开即后台跑一次 `git status
+  --porcelain=v1 -z --branch`，之后按 1s 节流刷新（render 每帧检查，
+  `pending` 防重，同一时刻至多一个 git 进程，UI 不卡系统调用）。
+  顶部显示分支名（含 `空仓库 · 暂无提交`、分离头指针的直读）与变更
+  计数；列表每行是暂存 / 未暂存两列状态徽章（M/A/D/R/C/T/??/U 按色
+  区分）+ 路径，重命名显示 `原路径 → 新路径`；点文件切到 diff 阅读，
+  取向由该文件状态决定（有未暂存改动读「工作区 vs 暂存区」，否则读
+  「暂存区 vs HEAD」），返回按钮回列表。diff 按行前缀着色（增绿删红、
+  hunk 与元信息弱化），超 2000 行截断并注明。
+- 读取目录取焦点 pane 的实时 cwd（`/proc/<pid>/cwd` 探测），探不到退
+  回会话缓存目录；切目录 / 切会话立即重算，不白等节流窗口。选中文件
+  在新状态里消失（外部提交、还原）时清空选中与 diff；还在时标记 diff
+  下次拉取保新。git 偶发失败不清旧数据，只在列表顶部给一行提示。
+- 边界与安全（对应 plan.md §6）：只跑 `status` / `diff` 两个只读子命
+  令，不写仓库、不开 pager；`GIT_OPTIONAL_LOCKS=0` 避免后台刷新索引；
+  `LC_ALL=C` 锁定消息语言，stderr 才能按内容分类；`core.quotePath=
+  false` 保证中文 / 空格文件名可读；stdout 上限 256 KiB，读满即杀进
+  程，stderr 在 stdout 读完后才收（这些命令的 stderr 只在结束时写）。
+  输出按不可信输入解析：porcelain 坏行跳过，diff 只看行前缀分类。
+- 非仓库目录、git 不在、空工作区、加载中各有明确空态，不猜状态。
+- 代码落点：解析与缓存模型在 `domain/git_changes.rs`，子命令采集在
+  `io/git.rs`，节流 / 后台任务 / 选取在 `app/git_ops.rs`，渲染在
+  `ui/changes_panel.rs`；契约见 `docs/git-changes.md`。
+- 测试：porcelain 与 diff 解析、真实临时仓库采集（git 缺失时自跳过）、
+  状态应用与选中同步、渲染与点选交互，共 13 例，全量 `make check`
+  （366 例）通过。
+
 ### 新增（AI 终端 UI 重设计，桌面效果待大王在 Linux 桌面上确认）
 
 - 磨砂玻璃（见 `docs/glass.md`，桌面效果待大王在 Linux 桌面上确认）：
