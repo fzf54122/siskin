@@ -231,6 +231,8 @@ fn new_presets_use_their_upstream_palette_values() {
             ThemeId::Dusk,
             ThemeId::CatppuccinMocha,
             ThemeId::TokyoNight,
+            ThemeId::VsCodeDark,
+            ThemeId::VsCodeLight,
         ]
     );
 }

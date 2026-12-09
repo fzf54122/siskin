@@ -56,7 +56,7 @@ fn new_pty_session(cx: &mut TestAppContext) -> (Entity<SiskinApp>, &mut VisualTe
     // shell startup files. Bash's line editor gives Ctrl+D deterministic
     // readline semantics, and avoids user zsh plugins changing the prompt.
     view.update(cx, |app, _| app.settings.shell = ShellKind::Bash);
-    click(cx, "new-session");
+    click(cx, "titlebar-new-session");
     assert!(
         poll_until(&view, cx, |app| app.sessions.len() == 2),
         "点 new-session 后会话数未变成 2"
@@ -124,7 +124,9 @@ fn osc8_non_whitelisted_scheme_is_not_clickable(cx: &mut TestAppContext) {
     assert!(!opened, "白名单外的 scheme 不能打开");
     let status = read(&view, cx, |app| app.status.clone());
     assert!(
-        status.as_ref().is_some_and(|text| text.contains("已拦截")),
+        status
+            .as_ref()
+            .is_some_and(|s| s.message.contains("已拦截")),
         "应给出拦截提示，实际 {status:?}"
     );
 }

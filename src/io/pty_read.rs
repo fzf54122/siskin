@@ -35,14 +35,19 @@ use std::time::Instant;
 
 use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::tty::{self, ChildEvent, EventedPty, EventedReadWrite};
 use alacritty_terminal::vte::ansi::Processor;
 
+use super::iterm_images::ItermScanner;
+use super::kitty_graphics::KittyStream;
 use super::osc133::Osc133Scanner;
 use super::pty_channel::{PtyChannel, PtyMsg, new_channel};
+use super::sixel::SixelScanner;
 use super::vt::VtListener;
+
+mod parse;
+use parse::parse_chunk;
 
 /// 单次 `read` 最多读的字节数，也是单次持锁解析的上限，
 /// 与上游 `MAX_LOCKED_READ`（`u16::MAX`）一致。
@@ -97,6 +102,9 @@ impl Writing {
 struct ReaderState {
     parser: Processor,
     scanner: Osc133Scanner,
+    kitty: KittyStream,
+    iterm: ItermScanner,
+    sixel: SixelScanner,
     write_list: VecDeque<Cow<'static, [u8]>>,
     writing: Option<Writing>,
     buf: Vec<u8>,
@@ -107,6 +115,9 @@ impl ReaderState {
         Self {
             parser: Processor::new(),
             scanner: Osc133Scanner::new(),
+            kitty: KittyStream::default(),
+            iterm: ItermScanner::default(),
+            sixel: SixelScanner::default(),
             write_list: VecDeque::new(),
             writing: None,
             buf: vec![0; READ_CHUNK],
@@ -304,31 +315,7 @@ fn read_and_parse(
         match tty.reader().read(&mut state.buf) {
             Ok(0) => break,
             Ok(got) => {
-                let chunk = &state.buf[..got];
-                let hits = state.scanner.scan(chunk);
-                let mut term = terminal.lock();
-                let mut pos = 0usize;
-                for hit in &hits {
-                    if hit.anchor > pos {
-                        state.parser.advance(&mut *term, &chunk[pos..hit.anchor]);
-                    }
-                    // 行号必须是单调稳定的：`HistorySpan` 式行号会随新
-                    // 输出到来整体下移（旧内容滚进历史），存下来就漂移。
-                    // 稳定行 = history_size + 绝对行，绝对行 = 视口行
-                    // - display_offset；跳转时再用当前 history_size 换回。
-                    // 列同样在解析标记字节之前读：`B` 到达时光标正在
-                    // 提示符末尾，这个列就是 ghost 的输入起点。
-                    let line = term.history_size() as i32 + term.grid().cursor.point.line.0
-                        - term.grid().display_offset() as i32;
-                    let column = term.grid().cursor.point.column.0 as i32;
-                    listener.shell_mark(line, column, hit.mark);
-                    state
-                        .parser
-                        .advance(&mut *term, &chunk[hit.anchor..hit.end]);
-                    pos = hit.end;
-                }
-                state.parser.advance(&mut *term, &chunk[pos..]);
-                drop(term);
+                parse_chunk(terminal, listener, state, got);
                 processed += got;
                 if processed >= READ_CHUNK {
                     break;

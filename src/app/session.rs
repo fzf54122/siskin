@@ -11,7 +11,7 @@ use std::sync::Arc;
 use gpui::SharedString;
 
 use crate::domain::SessionSpec;
-use crate::domain::session::SessionState;
+use crate::domain::SessionState;
 use crate::domain::shell_marks::CommandLog;
 use crate::domain::shell_spec::ShellKind;
 use crate::io::ansi::AnsiColors;
@@ -50,8 +50,16 @@ pub(crate) struct Session {
     pub shell_marks: CommandLog,
     /// User-picked snapshots, owned by this pane and never persisted.
     pub perch: crate::app::perch::Clippings,
+    /// 后台未读与后台命令失败的提示状态；切到该会话时清除。
+    pub(crate) attention: crate::domain::attention::Attention,
+    /// 内嵌图片（Kitty 等），锚定到稳定行号。
+    pub images: crate::domain::images::ImageStore,
     /// 行内自动补全状态：建议来源、提示符锚点、Esc 取消记录；每会话独立。
     pub(crate) ghost: crate::domain::ghost::GhostState,
+    /// 最近一次 PTY 输出时刻，Prompt Queue 按它判断代理是否空闲。
+    pub(crate) last_output: Option<std::time::Instant>,
+    /// 待发给该会话代理的提示队列。
+    pub(crate) prompt_queue: crate::domain::prompt_queue::PromptQueue,
 }
 
 impl Session {
@@ -74,7 +82,11 @@ impl Session {
             frame_dirty: false,
             shell_marks: CommandLog::new(),
             perch: Default::default(),
+            attention: Default::default(),
+            images: Default::default(),
             ghost: crate::domain::ghost::GhostState::new(),
+            last_output: None,
+            prompt_queue: Default::default(),
         }
     }
 
@@ -156,6 +168,7 @@ impl Session {
     /// 从 PTY 收到输出后调用。构帧由事件轮次的 `refresh` 统一做，
     /// 这样一轮里多个事件只构一次帧，空闲会话完全不碰锁。
     pub(crate) fn mark_output(&mut self) {
+        self.last_output = Some(std::time::Instant::now());
         self.mark_frame_dirty();
     }
 
@@ -250,147 +263,5 @@ impl Session {
             pty.update_selection(row, column);
             self.frame_dirty = true;
         }
-    }
-}
-
-/// 会话集合。保证至少有一个会话，active 始终指向有效下标。
-/// `items` / `active` 对 crate 内开放：标签拖拽换位（`tab_ops.rs`）
-/// 需要按 id 重算 active，`session.rs` 已到 400 行上限，不再往里加方法。
-pub(crate) struct Sessions {
-    pub(crate) items: Vec<Session>,
-    pub(crate) active: usize,
-    next_id: u64,
-}
-
-impl Sessions {
-    pub(crate) fn new(first: Session) -> Self {
-        let next_id = first.id + 1;
-        Self {
-            items: vec![first],
-            active: 0,
-            next_id,
-        }
-    }
-
-    pub(crate) fn next_id(&mut self) -> u64 {
-        let id = self.next_id;
-        self.next_id += 1;
-        id
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.items.len()
-    }
-
-    pub(crate) fn active_index(&self) -> usize {
-        self.active
-    }
-
-    pub(crate) fn active(&self) -> &Session {
-        &self.items[self.active]
-    }
-
-    pub(crate) fn active_mut(&mut self) -> &mut Session {
-        &mut self.items[self.active]
-    }
-
-    /// 按 id 取可变会话；id 不在仓储里时退回活动标签。
-    /// 下标先经 `position` 校验，再直接索引 `items`：两支是同一处
-    /// 索引的不同下标，借用检查能证明它们互斥；方法调用版的
-    /// `get_mut` / `active_mut` 条件重借用在 NLL 下证不出来。
-    pub(crate) fn focused_mut(&mut self, id: u64) -> &mut Session {
-        let index = self.position(id).unwrap_or(self.active);
-        if index < self.items.len() {
-            &mut self.items[index]
-        } else {
-            &mut self.items[self.active]
-        }
-    }
-
-    pub(crate) fn get(&self, index: usize) -> Option<&Session> {
-        self.items.get(index)
-    }
-
-    pub(crate) fn get_mut(&mut self, index: usize) -> Option<&mut Session> {
-        self.items.get_mut(index)
-    }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (usize, &Session)> {
-        self.items.iter().enumerate()
-    }
-
-    pub(crate) fn position(&self, id: u64) -> Option<usize> {
-        self.items.iter().position(|session| session.id == id)
-    }
-
-    pub(crate) fn select(&mut self, index: usize) -> bool {
-        if index >= self.items.len() {
-            return false;
-        }
-        self.active = index;
-        true
-    }
-
-    pub(crate) fn add(&mut self, session: Session) -> usize {
-        self.items.push(session);
-        self.active = self.items.len() - 1;
-        self.active
-    }
-
-    /// 最后一个会话由应用关闭窗口处理，不在仓储里重新派生进程。
-    pub(crate) fn close(&mut self, index: usize) -> bool {
-        if index >= self.items.len() {
-            return false;
-        }
-        if self.items.len() == 1 {
-            return false;
-        }
-        self.items.remove(index);
-        if index < self.active {
-            self.active -= 1;
-        }
-        self.active = self.active.min(self.items.len() - 1);
-        true
-    }
-
-    pub(crate) fn cycle(&mut self, forward: bool) {
-        let len = self.items.len();
-        if len == 0 {
-            return;
-        }
-        self.active = if forward {
-            (self.active + 1) % len
-        } else {
-            (self.active + len - 1) % len
-        };
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sessions(count: usize) -> Sessions {
-        let mut set = Sessions::new(Session::starting(0, "第一个", ShellKind::Zsh));
-        for index in 1..count {
-            let id = set.next_id();
-            set.add(Session::starting(
-                id,
-                format!("会话 {index}"),
-                ShellKind::Zsh,
-            ));
-        }
-        set
-    }
-
-    #[test]
-    fn cycling_wraps_in_both_directions() {
-        let mut set = sessions(3);
-        set.select(0);
-        set.cycle(false);
-        assert_eq!(set.active_index(), 2);
-        set.cycle(true);
-        assert_eq!(set.active_index(), 0);
-        assert!(!set.select(9));
     }
 }

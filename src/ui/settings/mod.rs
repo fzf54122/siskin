@@ -3,16 +3,12 @@
 // @FileName: mod.rs
 // @Software: Siskin
 
-mod agent;
 mod appearance;
 mod colors;
 mod desktop;
 mod fonts;
-mod model_dialog;
-mod providers;
 mod shell;
 
-use super::sidebar::{side_action, side_rail};
 use super::*;
 
 impl SiskinApp {
@@ -20,7 +16,9 @@ impl SiskinApp {
         div()
             .id("settings-page")
             .debug_selector(|| "settings-page".into())
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .bg(rgb(p.window))
             .flex()
             .flex_col()
@@ -46,22 +44,21 @@ impl SiskinApp {
     }
 
     pub(super) fn settings_sidebar(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        side_rail(p, self.settings.glass_surface(p.sidebar, p.dark))
+        div()
+            .w(px(SETTINGS_RAIL_WIDTH))
+            .flex_shrink_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_r_1()
+            .border_color(rgb(p.hairline))
             .child(
-                side_action(
-                    "settings-done",
-                    "返回终端",
-                    "",
-                    ChromeIcon::Back,
-                    p,
-                    cx,
-                    |app| {
-                        app.dispatch(crate::domain::Action::OpenTerminal);
-                    },
-                )
+                chrome_action("settings-done", "完成 · Esc", p, cx, |app| {
+                    app.show_terminal()
+                })
                 .h(px(HEADING_HEIGHT))
                 .mx(px(12.))
-                .w_auto(),
+                .mt(px(12.)),
             )
             .child(
                 div().px(px(12.)).pt(px(24.)).flex_1().min_h_0().children(
@@ -91,8 +88,6 @@ impl SiskinApp {
             SettingsSection::General => ChromeIcon::Desktop,
             SettingsSection::Appearance => ChromeIcon::Palette,
             SettingsSection::Terminal => ChromeIcon::Terminal,
-            SettingsSection::SiskinAgent => ChromeIcon::List,
-            SettingsSection::ExternalProviders => ChromeIcon::Terminal,
             SettingsSection::Shortcuts => ChromeIcon::Type,
             SettingsSection::About => ChromeIcon::Check,
         };
@@ -199,10 +194,6 @@ impl SiskinApp {
             SettingsSection::General => self.desktop_settings(p, cx).into_any_element(),
             SettingsSection::Appearance => self.appearance_settings(p, cx).into_any_element(),
             SettingsSection::Terminal => self.terminal_settings(p, cx).into_any_element(),
-            SettingsSection::SiskinAgent => self.siskin_agent_settings(p, cx).into_any_element(),
-            SettingsSection::ExternalProviders => {
-                self.external_provider_settings(p, cx).into_any_element()
-            }
             SettingsSection::Shortcuts => self.shortcut_settings(p).into_any_element(),
             SettingsSection::About => self.about_settings(p).into_any_element(),
         }
@@ -228,7 +219,7 @@ impl SiskinApp {
             .children(
                 [
                     ("打开命令面板", "Ctrl+K"),
-                    ("切换 AI 工作台", "Ctrl+Shift+A"),
+                    ("栖木抽屉", "Ctrl+Shift+A"),
                     ("新建会话", "Ctrl+Shift+N"),
                     ("上下分屏", "Ctrl+Shift+D"),
                     ("左右分屏", "Ctrl+Shift+R"),

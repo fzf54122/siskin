@@ -60,6 +60,8 @@ pub(crate) struct Frame {
     pub rows: Vec<RowView>,
     pub cursor: CursorView,
     pub display_offset: usize,
+    /// 回滚区行数：稳定行号换算视口行时用（图片锚点）。
+    pub history_size: usize,
 }
 
 impl Frame {
@@ -73,6 +75,7 @@ impl Frame {
                 visible: true,
             },
             display_offset: 0,
+            history_size: 0,
         }
     }
 }
@@ -116,6 +119,7 @@ where
             visible: content.display_offset == 0,
         },
         display_offset: content.display_offset,
+        history_size: alacritty_terminal::grid::Dimensions::history_size(term.grid()),
         rows,
     }
 }

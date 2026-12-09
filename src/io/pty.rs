@@ -219,6 +219,11 @@ impl Pty {
         Some(text.trim_end().to_string())
     }
 
+    /// 子进程 pid；派生失败时 `None`。
+    pub(crate) fn child_pid(&self) -> Option<i32> {
+        self.child_pid
+    }
+
     /// 子进程工作目录。Linux 下读 `/proc/<pid>/cwd`，失败返回 `None`
     /// 而不是报错：面板信息缺一行不影响终端使用。
     pub(crate) fn working_directory(&self) -> Option<std::path::PathBuf> {
@@ -228,10 +233,6 @@ impl Pty {
 
     /// 子进程 pid，供 `procs::agent_cli_names` 认 Agent CLI 的家谱。
     /// 派生失败或容器环境取不到时 `None`，调用方按「没有 agent」处理。
-    pub(crate) fn child_pid(&self) -> Option<i32> {
-        self.child_pid
-    }
-
     pub(crate) fn has_running_job(&self) -> bool {
         if self.exited {
             return false;

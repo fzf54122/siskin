@@ -9,32 +9,21 @@
 pub(crate) use crate::domain::ShellKind;
 pub use crate::theme::{CustomTheme, ThemeId, ThemeMode};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {
-    Terminal,
-    Perch,
-    Settings,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsSection {
     General,
+    #[default]
     Appearance,
     Terminal,
-    #[default]
-    SiskinAgent,
-    ExternalProviders,
     Shortcuts,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 5] = [
         Self::General,
         Self::Appearance,
         Self::Terminal,
-        Self::SiskinAgent,
-        Self::ExternalProviders,
         Self::Shortcuts,
         Self::About,
     ];
@@ -44,8 +33,6 @@ impl SettingsSection {
             Self::General => "通用",
             Self::Appearance => "外观",
             Self::Terminal => "终端",
-            Self::SiskinAgent => "Siskin Agent",
-            Self::ExternalProviders => "外部 Providers",
             Self::Shortcuts => "快捷键",
             Self::About => "关于",
         }
@@ -56,10 +43,44 @@ impl SettingsSection {
             Self::General => "桌面集成与本地偏好设置。",
             Self::Appearance => "主题、颜色与界面外观。",
             Self::Terminal => "终端字体、字号与新会话 Shell。",
-            Self::SiskinAgent => "Siskin 自己的 Agent runtime、模型依赖与权限策略。",
-            Self::ExternalProviders => "发现、安装与启用独立的外部 Agent Provider。",
             Self::Shortcuts => "常用终端与工作区快捷键。",
             Self::About => "版本与项目说明。",
+        }
+    }
+}
+
+/// 左侧会话栏：默认展开；收起时只剩状态点窄条。窄窗自动收起只影响渲染，不改这里。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailState {
+    #[default]
+    Expanded,
+    Collapsed,
+}
+
+impl RailState {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Expanded => Self::Collapsed,
+            Self::Collapsed => Self::Expanded,
+        }
+    }
+}
+
+/// 标签位置：顶部横排（同时保留会话栏）或仅在左栏竖排。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabPosition {
+    #[default]
+    Top,
+    RailOnly,
+}
+
+impl TabPosition {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Top => "顶部",
+            Self::RailOnly => "仅左栏",
         }
     }
 }
@@ -89,6 +110,8 @@ pub struct Settings {
     /// 浮层底色不透明度，恒在 `GLASS_OPACITY_MIN..=MAX` 内；
     /// 下限 0.85 是六套预设逐套验算后能保住 4.5:1 对比度的最低值。
     pub glass_opacity: f32,
+    pub rail: RailState,
+    pub tab_position: TabPosition,
 }
 
 impl Default for Settings {
@@ -104,6 +127,8 @@ impl Default for Settings {
             shell: ShellKind::Zsh,
             glass: true,
             glass_opacity: GLASS_OPACITY_DEFAULT,
+            rail: RailState::Expanded,
+            tab_position: TabPosition::Top,
         }
     }
 }

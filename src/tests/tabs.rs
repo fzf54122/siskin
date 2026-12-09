@@ -50,9 +50,9 @@ fn three_sessions(
     &mut gpui::VisualTestContext,
 ) {
     let (view, cx) = window(cx);
-    click(cx, "new-session");
+    click(cx, "titlebar-new-session");
     wait_until(&view, cx, |app| app.sessions.len() == 2);
-    click(cx, "new-session");
+    click(cx, "titlebar-new-session");
     wait_until(&view, cx, |app| app.sessions.len() == 3);
     wait_until(&view, cx, |app| app.active_index() == 2);
     (view, cx)
@@ -73,8 +73,8 @@ fn dragging_a_tab_reorders_sessions_and_keeps_the_active_session(cx: &mut TestAp
     let ids = session_ids(&view, cx);
     // 按住第 0 个 tab，拖到第 2 个 tab 的位置再松开。
     redraw(cx);
-    let from = cx.debug_bounds("session-0").unwrap().center();
-    let to = cx.debug_bounds("session-2").unwrap().center();
+    let from = cx.debug_bounds("session-tab-0").unwrap().center();
+    let to = cx.debug_bounds("session-tab-2").unwrap().center();
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
@@ -85,7 +85,7 @@ fn dragging_a_tab_reorders_sessions_and_keeps_the_active_session(cx: &mut TestAp
     assert_eq!(read(&view, cx, |app| app.active_index()), 1);
     assert_eq!(read(&view, cx, |app| app.session().id), ids[2]);
     // 标签点击顺序与 Sessions 顺序一致：点现在第 0 位的 tab 切到 ids[1]。
-    click(cx, "session-0");
+    click(cx, "session-tab-0");
     assert_eq!(read(&view, cx, |app| app.active_index()), 0);
     assert_eq!(read(&view, cx, |app| app.session().id), ids[1]);
 }
@@ -94,7 +94,7 @@ fn dragging_a_tab_reorders_sessions_and_keeps_the_active_session(cx: &mut TestAp
 fn double_clicking_a_tab_starts_an_inline_rename(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     redraw(cx);
-    let center = cx.debug_bounds("session-0").unwrap().center();
+    let center = cx.debug_bounds("session-tab-0").unwrap().center();
     double_click(cx, center);
     redraw(cx);
     // 第一下单击只选中，第二下（click_count 2）进入内联重命名。
@@ -158,7 +158,7 @@ fn escape_cancels_a_rename_without_changing_the_title(cx: &mut TestAppContext) {
 #[gpui::test]
 fn moving_a_split_tab_keeps_the_focused_pane(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "new-session");
+    click(cx, "titlebar-new-session");
     wait_until(&view, cx, |app| app.sessions.len() == 2);
     // 在活动标签（下标 1）里左右分屏：焦点跟到新叶。
     view.update(cx, |app, _| app.dispatch(Action::SplitVertical));

@@ -256,7 +256,7 @@ impl SiskinApp {
         match crate::io::links::open(&target) {
             Ok(()) => true,
             Err(message) => {
-                self.status = Some(message);
+                self.set_status(message);
                 false
             }
         }
@@ -270,13 +270,13 @@ impl SiskinApp {
             || lower.starts_with("https://")
             || lower.starts_with("file://"))
         {
-            self.status = Some(format!("已拦截不可信链接协议：{uri}"));
+            self.set_status(format!("已拦截不可信链接协议：{uri}"));
             return false;
         }
         match crate::io::links::open(&crate::io::links::Target::Web(uri.to_string())) {
             Ok(()) => true,
             Err(message) => {
-                self.status = Some(message);
+                self.set_status(message);
                 false
             }
         }

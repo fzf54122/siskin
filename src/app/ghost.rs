@@ -186,6 +186,7 @@ mod tests {
                 visible: true,
             },
             display_offset: 0,
+            history_size: 0,
         }
     }
 

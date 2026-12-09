@@ -200,3 +200,67 @@ pub const TOKYO_NIGHT: Palette = Palette {
     link: 0x7dcfff,
     faint_text: 0x7f8bb3,
 };
+
+/// VS Code Dark Modern 风格。底色、边框、文字取自 VS Code 公开的 Dark Modern
+/// 默认主题；官方强调蓝 #0078d4 在终端底上只有约 3.7:1，光标看不清，
+/// 改用同主题的链接蓝 #4daafc。
+pub const VSCODE_DARK: Palette = Palette {
+    id: ThemeId::VsCodeDark,
+    dark: true,
+    canvas: 0x181818,
+    window: 0x1f1f1f,
+    sidebar: 0x181818,
+    terminal: 0x181818,
+    ink: 0xcccccc,
+    muted: 0x9d9d9d,
+    faint: 0x8b8b8b,
+    border: 0x3c3c3c,
+    hairline: 0x2b2b2b,
+    // 官方选区色 #264f78 上强调蓝只有 3.4:1，tint 压深到 4.5 以上；选区仍用官方值。
+    tint: 0x1a3a5c,
+    accent: 0x4daafc,
+    accent_soft: 0x264f78,
+    badge: 0x313131,
+    success: 0x89d185,
+    prompt: 0xc586c0,
+    command: 0xcccccc,
+    output: 0xcccccc,
+    system: 0x8b8b8b,
+    path: 0x4daafc,
+    ok: 0x89d185,
+    warn: 0xcca700,
+    error: 0xf48771,
+    link: 0x4daafc,
+    faint_text: 0x8b8b8b,
+};
+
+/// VS Code Light Modern 风格。底色、边框、文字、强调蓝 #005fb8 取自 VS Code
+/// 公开的 Light Modern 默认主题；状态色按 4.5:1 校准。
+pub const VSCODE_LIGHT: Palette = Palette {
+    id: ThemeId::VsCodeLight,
+    dark: false,
+    canvas: 0xf8f8f8,
+    window: 0xffffff,
+    sidebar: 0xf8f8f8,
+    terminal: 0xf8f8f8,
+    ink: 0x3b3b3b,
+    muted: 0x616161,
+    faint: 0x6e6e6e,
+    border: 0xcecece,
+    hairline: 0xe5e5e5,
+    tint: 0xe8f1fb,
+    accent: 0x005fb8,
+    accent_soft: 0xadd6ff,
+    badge: 0xe5e5e5,
+    success: 0x2e7d32,
+    prompt: 0x8a3fa0,
+    command: 0x3b3b3b,
+    output: 0x3b3b3b,
+    system: 0x616161,
+    path: 0x005fb8,
+    ok: 0x2e7d32,
+    warn: 0x8a6400,
+    error: 0xb5200d,
+    link: 0x005fb8,
+    faint_text: 0x6e6e6e,
+};

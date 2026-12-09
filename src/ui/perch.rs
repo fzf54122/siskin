@@ -163,7 +163,7 @@ impl SiskinApp {
             })
     }
 
-    fn perch_runtime(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    fn perch_runtime(&self, p: &Palette, _cx: &mut Context<Self>) -> Div {
         div()
             .mt(px(24.))
             .border_l_2()
@@ -187,9 +187,5 @@ impl SiskinApp {
                     )
                     .child(detail("不发送上下文，不执行命令。", p).mt(px(4.))),
             )
-            .child(action("perch-settings", "Agent 设置", p, cx, |app| {
-                app.set_page(Page::Settings);
-                app.select_settings_section(SettingsSection::SiskinAgent);
-            }))
     }
 }

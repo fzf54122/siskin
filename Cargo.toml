@@ -5,7 +5,7 @@
 
 [package]
 name = "siskin"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -13,6 +13,7 @@ description = "A focused Linux terminal built with pulse-ui and GPUI"
 repository = "https://github.com/fzf54122/siskin"
 
 [dependencies]
+base64 = "=0.22.1"
 pulse-ui = { git = "https://github.com/fzf54122/resource-pulse.git", tag = "v0.1.1" }
 # Same source and commit as pulse-ui so Cargo unifies both into one gpui build.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "c4273271092b0287f7d181f616bd5171e0a2f70c", default-features = false }

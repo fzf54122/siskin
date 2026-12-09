@@ -6,79 +6,49 @@ fn startup_is_one_empty_session_without_dashboard_widgets(cx: &mut TestAppContex
     let (view, cx) = window(cx);
     redraw(cx);
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 1);
-    for id in ["terminal-card", "session-0", "new-session", "nav-settings"] {
+    for id in [
+        "titlebar",
+        "session-tab-0",
+        "titlebar-new-session",
+        "session-rail",
+        "rail-row-0",
+        "terminal-grid",
+    ] {
         assert!(cx.debug_bounds(id).is_some(), "missing {id}");
     }
+    // 旧外壳与假功能都不该再出现（原则 3）。
     for id in [
         "activity-chart",
         "cpu-card",
         "memory-card",
         "terminal-status",
+        "agent-sidebar",
+        "assistant-panel",
+        "app-header",
+        "new-siskin-agent",
+        "session-navigation",
+        "terminal-toolbar",
+        "global-status-bar",
+        "nav-settings",
     ] {
-        assert!(
-            cx.debug_bounds(id).is_none(),
-            "unexpected dashboard item {id}"
-        );
+        assert!(cx.debug_bounds(id).is_none(), "unexpected {id}");
     }
-    assert!(cx.debug_bounds("agent-sidebar").is_none());
-    assert!(cx.debug_bounds("assistant-panel").is_none());
-    assert!(cx.debug_bounds("brand-mark").is_some());
-    assert!(cx.debug_bounds("header-terminal").is_some());
-    assert!(cx.debug_bounds("new-siskin-agent").is_some());
-    assert!(cx.debug_bounds("session-navigation").is_some());
-    assert!(cx.debug_bounds("session-rail-0").is_some());
-    assert!(cx.debug_bounds("terminal-toolbar").is_some());
-    assert!(cx.debug_bounds("global-status-bar").is_some());
-}
-
-#[gpui::test]
-fn perch_opens_without_starting_external_provider(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
-    click(cx, "new-siskin-agent");
-    assert!(cx.debug_bounds("perch-page").is_some());
-    assert!(cx.debug_bounds("terminal-grid").is_none());
-    click(cx, "perch-settings");
-
-    assert_eq!(
-        read(&view, cx, |app| app.page),
-        crate::settings::Page::Settings
-    );
-    assert_eq!(
-        read(&view, cx, |app| app.settings_section),
-        crate::settings::SettingsSection::SiskinAgent
-    );
-    assert_eq!(read(&view, cx, |app| app.sessions.len()), 1);
-}
-
-#[gpui::test]
-fn session_rail_has_a_siskin_agent_entry(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
-    redraw(cx);
-    assert!(cx.debug_bounds("session-rail-siskin-agent").is_some());
-
-    click(cx, "session-rail-siskin-agent");
-    assert_eq!(
-        read(&view, cx, |app| app.page),
-        crate::settings::Page::Perch
-    );
 }
 
 #[gpui::test]
 fn perch_snapshot_survives_navigation_until_removed(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    cx.simulate_keystrokes("ctrl-shift-a");
+    view.update(cx, |app, _| super::views::set_page(app, "perch"));
     redraw(cx);
     assert!(cx.debug_bounds("perch-copy").is_none());
     assert!(cx.debug_bounds("perch-command").is_none());
     click(cx, "perch-directory");
     let snapshot = read(&view, cx, |app| app.session().perch.summary()).unwrap();
     cx.simulate_keystrokes("escape");
-    assert_eq!(
-        read(&view, cx, |app| app.page),
-        crate::settings::Page::Terminal
-    );
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
     view.update(cx, |app, _| app.session_mut().directory = None);
-    click(cx, "new-siskin-agent");
+    view.update(cx, |app, _| super::views::set_page(app, "perch"));
+    redraw(cx);
     assert!(cx.debug_bounds("perch-copy").is_some());
     assert_eq!(
         read(&view, cx, |app| app.session().perch.summary()),
@@ -86,6 +56,32 @@ fn perch_snapshot_survives_navigation_until_removed(cx: &mut TestAppContext) {
     );
     click(cx, "perch-directory");
     assert!(cx.debug_bounds("perch-copy").is_none());
+}
+
+#[gpui::test]
+fn perch_can_be_dismissed_by_escape_or_back_button(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    view.update(cx, |app, _| super::views::set_page(app, "perch"));
+    cx.simulate_keystrokes("ctrl-,");
+    assert_eq!(read(&view, cx, super::views::page), "settings");
+
+    cx.simulate_keystrokes("escape");
+    assert_eq!(read(&view, cx, super::views::page), "perch");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
+
+    view.update(cx, |app, _| super::views::set_page(app, "perch"));
+    click(cx, "perch-back");
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
+}
+
+#[gpui::test]
+fn ctrl_shift_a_toggles_perch_drawer(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-a");
+    assert_eq!(read(&view, cx, super::views::page), "perch");
+    cx.simulate_keystrokes("ctrl-shift-a");
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
 }
 
 #[gpui::test]
@@ -113,7 +109,8 @@ fn terminal_selection_opens_perch_with_an_independent_snapshot(cx: &mut TestAppC
     let original = read(&view, cx, |app| app.copy_selection_text()).expect("需要原生选区");
     assert!(original.contains("select"));
     let active_pane = read(&view, cx, |app| app.active_pane);
-    click(cx, "terminal-capture-selection");
+    view.update(cx, |app, _| app.capture_perch_selection());
+    redraw(cx);
     assert!(cx.debug_bounds("perch-selection").is_some());
     view.update(cx, |app, _| app.session_mut().clear_selection());
     assert_eq!(
@@ -122,10 +119,7 @@ fn terminal_selection_opens_perch_with_an_independent_snapshot(cx: &mut TestAppC
     );
     cx.simulate_keystrokes("escape");
     assert_eq!(read(&view, cx, |app| app.active_pane), active_pane);
-    assert_eq!(
-        read(&view, cx, |app| app.page),
-        crate::settings::Page::Terminal
-    );
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
 }
 
 #[gpui::test]
@@ -133,7 +127,8 @@ fn scrollback_search_buttons_wrap_in_both_directions(cx: &mut TestAppContext) {
     use crate::io::history_search::HistorySpan;
 
     let (view, cx) = window(cx);
-    click(cx, "workspace-search");
+    view.update(cx, |app, _| app.dispatch(crate::domain::Action::OpenSearch));
+    redraw(cx);
     view.update(cx, |app, _| {
         let state = app.search.as_mut().expect("已打开搜索");
         state.matches = [0, 1]
@@ -189,93 +184,180 @@ fn scrollback_search_buttons_wrap_in_both_directions(cx: &mut TestAppContext) {
 fn terminal_shell_matches_the_workspace_chrome_contract(cx: &mut TestAppContext) {
     let (_, cx) = window(cx);
     redraw(cx);
-
-    assert_eq!(cx.debug_bounds("app-header").unwrap().size.height, px(62.));
+    assert_eq!(cx.debug_bounds("titlebar").unwrap().size.height, px(28.));
     assert_eq!(
-        cx.debug_bounds("session-navigation").unwrap().size.width,
-        px(236.)
-    );
-    assert_eq!(
-        cx.debug_bounds("session-tabs").unwrap().size.height,
-        px(43.)
-    );
-    assert_eq!(
-        cx.debug_bounds("terminal-toolbar").unwrap().size.height,
-        px(42.)
+        cx.debug_bounds("session-rail").unwrap().size.width,
+        px(200.)
     );
     assert!(cx.debug_bounds("agent-sidebar").is_none());
 }
 
 #[gpui::test]
-fn terminal_grid_and_canvas_footer_follow_the_rail_and_inspector(cx: &mut TestAppContext) {
+fn terminal_grid_follows_the_rail_width(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "toggle-agent-sidebar");
-    for (width, rail_width, inspector_width) in [(1081., 236., 315.), (1080., 58., 0.)] {
+    // 宽窗展开 200，窄窗（≤ 1080）只在渲染时收成 28，不改偏好。
+    for (width, rail_width) in [(1081., 200.), (1080., 28.)] {
         cx.simulate_resize(gpui::size(px(width), px(800.)));
         redraw(cx);
-        let rail = cx.debug_bounds("session-navigation").unwrap();
-        let toolbar = cx.debug_bounds("terminal-toolbar").unwrap();
-        let footer = cx.debug_bounds("global-status-bar").unwrap();
+        let rail = cx.debug_bounds("session-rail").unwrap();
         let area = read(&view, cx, |app| app.pane_area);
-        let grid = cx.debug_bounds("terminal-grid").unwrap();
-        assert_eq!(grid, area);
         assert_eq!(rail.size.width, px(rail_width));
         assert_eq!(rail.bottom(), px(800.));
-        assert_eq!(footer.left(), rail.right());
-        assert_eq!(footer.right(), px(width - inspector_width));
-        assert_eq!(footer.bottom(), px(800.));
         assert_eq!(area.left(), rail.right());
-        assert_eq!(area.right(), footer.right());
-        assert_eq!(area.top(), toolbar.bottom());
-        assert_eq!(area.bottom(), footer.top());
-        if inspector_width > 0. {
-            let inspector = cx.debug_bounds("agent-sidebar").unwrap();
-            assert_eq!(inspector.left(), area.right());
-            assert_eq!(inspector.right(), px(width));
-            assert_eq!(inspector.bottom(), px(800.));
-            assert_eq!(
-                cx.debug_bounds("agent-panel-tabs").unwrap().size.height,
-                px(43.)
-            );
-        } else {
-            assert!(cx.debug_bounds("agent-sidebar").is_none());
-        }
+        assert_eq!(cx.debug_bounds("terminal-grid").unwrap(), area);
     }
-    cx.simulate_resize(gpui::size(px(1240.), px(800.)));
-    redraw(cx);
-    assert!(cx.debug_bounds("assistant-panel").is_some());
-}
-
-#[gpui::test]
-fn inspector_toggle_closes_changes_and_reopens_assistant(cx: &mut TestAppContext) {
-    let (_, cx) = window(cx);
-    click(cx, "toggle-agent-sidebar");
-    click(cx, "agent-tab-changes");
-    assert!(cx.debug_bounds("changes-panel").is_some());
-    click(cx, "toggle-agent-sidebar");
-    assert!(cx.debug_bounds("agent-sidebar").is_none());
-    click(cx, "toggle-agent-sidebar");
-    assert!(cx.debug_bounds("assistant-panel").is_some());
-    assert!(cx.debug_bounds("changes-panel").is_none());
-}
-
-#[gpui::test]
-fn ai_workspace_tabs_show_real_state_and_honest_placeholders(cx: &mut TestAppContext) {
-    let (view, cx) = window(cx);
-    redraw(cx);
-    click(cx, "toggle-agent-sidebar");
-    assert!(cx.debug_bounds("assistant-panel").is_some());
-    assert!(cx.debug_bounds("assistant-perch").is_some());
-
-    click(cx, "agent-tab-tasks");
-    assert!(cx.debug_bounds("agent-task-list").is_some());
     assert_eq!(
-        read(&view, cx, |app| app.agent_panel_tab()),
-        crate::app::AgentPanelTab::Tasks
+        read(&view, cx, |app| app.settings.rail),
+        crate::settings::RailState::Expanded
     );
+}
 
-    click(cx, "agent-tab-changes");
-    assert!(cx.debug_bounds("changes-panel").is_some());
-    click(cx, "agent-tab-assistant");
-    assert!(cx.debug_bounds("assistant-panel").is_some());
+#[gpui::test]
+fn ctrl_shift_p_opens_the_command_layer(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    assert!(read(&view, cx, |app| app.palette_open()));
+}
+
+#[gpui::test]
+fn ctrl_shift_o_opens_the_layer_in_session_mode(cx: &mut TestAppContext) {
+    use crate::domain::surface::{LayerMode, Overlay};
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-o");
+    assert!(read(&view, cx, |app| app.palette_open()));
+    assert_eq!(
+        read(&view, cx, |app| app.palette.as_ref().unwrap().query.clone()),
+        "@"
+    );
+    assert_eq!(
+        read(&view, cx, |app| app.surface.overlay()),
+        Some(Overlay::Command(LayerMode::Sessions))
+    );
+}
+
+#[gpui::test]
+fn ctrl_shift_b_persists_the_rail_preference(cx: &mut TestAppContext) {
+    use crate::settings::RailState;
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-b");
+    assert_eq!(
+        read(&view, cx, |app| app.settings.rail),
+        RailState::Collapsed
+    );
+    cx.simulate_keystrokes("ctrl-shift-b");
+    assert_eq!(
+        read(&view, cx, |app| app.settings.rail),
+        RailState::Expanded
+    );
+}
+
+#[gpui::test]
+fn ctrl_shift_e_toggles_changes_drawer(cx: &mut TestAppContext) {
+    use crate::domain::surface::Drawer;
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-e");
+    assert_eq!(
+        read(&view, cx, |app| app.surface.drawer()),
+        Some(Drawer::Changes)
+    );
+    cx.simulate_keystrokes("ctrl-shift-e");
+    assert_eq!(read(&view, cx, |app| app.surface.drawer()), None);
+}
+
+#[gpui::test]
+fn ctrl_shift_h_toggles_commands_drawer(cx: &mut TestAppContext) {
+    use crate::domain::surface::Drawer;
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-h");
+    assert_eq!(
+        read(&view, cx, |app| app.surface.drawer()),
+        Some(Drawer::Commands)
+    );
+    cx.simulate_keystrokes("ctrl-shift-h");
+    assert_eq!(read(&view, cx, |app| app.surface.drawer()), None);
+}
+
+#[gpui::test]
+fn escape_closes_layer_before_drawer_then_returns_to_terminal(cx: &mut TestAppContext) {
+    use crate::domain::surface::Drawer;
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-h");
+    cx.simulate_keystrokes("ctrl-k");
+    assert!(read(&view, cx, |app| app.palette_open()));
+    cx.simulate_keystrokes("escape");
+    assert!(!read(&view, cx, |app| app.palette_open()));
+    assert_eq!(
+        read(&view, cx, |app| app.surface.drawer()),
+        Some(Drawer::Commands)
+    );
+    cx.simulate_keystrokes("escape");
+    assert_eq!(read(&view, cx, |app| app.surface.drawer()), None);
+    assert!(read(&view, cx, |app| app.terminal_active()));
+}
+
+/// 焦点归还：每个临时层经 `Esc` 或点遮罩关闭后，Surface 回到终端，
+/// 下一帧 GPUI 焦点回到视图根，之后的字符键不再被浮层吞掉。
+/// 测试环境不派生 PTY，「进 PTY」以焦点与浮层状态代证。
+fn assert_terminal_owns_input(
+    view: &gpui::Entity<crate::app::SiskinApp>,
+    cx: &mut gpui::VisualTestContext,
+    what: &str,
+) {
+    redraw(cx);
+    assert!(
+        read(view, cx, |app| app.terminal_active()),
+        "{what}: Surface 未回终端"
+    );
+    assert!(
+        read(view, cx, |app| !app.palette_open()),
+        "{what}: 指令层仍开着"
+    );
+    assert!(
+        !read(view, cx, |app| app.request_focus),
+        "{what}: 焦点请求未消费"
+    );
+    let focused = cx.update(|window, app| view.read(app).focus.is_focused(window));
+    assert!(focused, "{what}: 焦点没回到视图根");
+    cx.simulate_keystrokes("a");
+    assert!(
+        read(view, cx, |app| !app.palette_open() && app.terminal_active()),
+        "{what}: 字符键被浮层吞掉"
+    );
+}
+
+#[gpui::test]
+fn escape_returns_focus_to_terminal_from_every_layer(cx: &mut TestAppContext) {
+    use crate::domain::surface::Drawer;
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    assert!(read(&view, cx, |app| app.palette_open()));
+    cx.simulate_keystrokes("escape");
+    assert_terminal_owns_input(&view, cx, "指令层 Esc");
+    cx.simulate_keystrokes("ctrl-,");
+    assert!(read(&view, cx, |app| app.settings_open()));
+    cx.simulate_keystrokes("escape");
+    assert_terminal_owns_input(&view, cx, "设置 Esc");
+    cx.simulate_keystrokes("ctrl-shift-e");
+    assert_eq!(
+        read(&view, cx, |app| app.surface.drawer()),
+        Some(Drawer::Changes)
+    );
+    cx.simulate_keystrokes("escape");
+    assert_eq!(read(&view, cx, |app| app.surface.drawer()), None);
+    assert_terminal_owns_input(&view, cx, "抽屉 Esc");
+}
+
+#[gpui::test]
+fn clicking_the_scrim_returns_focus_to_terminal(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, point};
+    let (view, cx) = window(cx);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    redraw(cx);
+    cx.simulate_click(point(px(5.), px(5.)), Modifiers::default());
+    assert_terminal_owns_input(&view, cx, "指令层点遮罩");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
+    assert!(read(&view, cx, |app| app.settings_open()));
+    cx.simulate_click(point(px(5.), px(5.)), Modifiers::default());
+    assert_terminal_owns_input(&view, cx, "设置点遮罩");
 }

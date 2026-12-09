@@ -5,13 +5,15 @@
 
 //! 系统边界。可以依赖 `serde`、`zbus`、`alacritty_terminal`，不能依赖 `gpui`。
 
-pub(crate) mod agent_install;
 pub(crate) mod ansi;
 pub(crate) mod dbusmenu;
+pub(crate) mod gh;
 pub(crate) mod git;
 pub(crate) mod history_search;
 pub(crate) mod instance;
+pub(crate) mod iterm_images;
 pub(crate) mod keys;
+pub(crate) mod kitty_graphics;
 pub(crate) mod links;
 pub(crate) mod osc133;
 pub(crate) mod preferences;
@@ -20,4 +22,5 @@ pub(crate) mod pty;
 pub(crate) mod pty_channel;
 pub(crate) mod pty_read;
 pub(crate) mod search;
+pub(crate) mod sixel;
 pub(crate) mod vt;

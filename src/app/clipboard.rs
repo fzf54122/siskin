@@ -35,7 +35,7 @@ impl SiskinApp {
         if self.editor_clipboard(keystroke, cx) {
             return true;
         }
-        if self.page != crate::settings::Page::Terminal
+        if !self.terminal_active()
             || self.palette.is_some()
             || self.search.is_some()
             || self.close_request.is_some()

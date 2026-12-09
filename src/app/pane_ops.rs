@@ -85,7 +85,7 @@ impl SiskinApp {
     /// 新会话先按 `Sessions::add` 进仓储（它会暂时把活动标签切过去），
     /// 派生完再切回原标签、把新叶挂进原标签的树。
     pub(crate) fn split_pane(&mut self, direction: SplitDirection) {
-        if self.page != crate::settings::Page::Terminal {
+        if !self.terminal_active() {
             return;
         }
         let current = self.active_pane;

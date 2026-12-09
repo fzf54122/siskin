@@ -27,7 +27,7 @@
 | --- | --- |
 | 发行版 | Ubuntu 24.04.5 LTS |
 | 机器 | Muse 云端 VM，1.5 核，无显示器、无 Vulkan |
-| siskin | 0.2.0（`Cargo.toml`） |
+| siskin | 0.3.0（`Cargo.toml`） |
 | Bash | 5.2.21 |
 | Zsh | 5.9 |
 | tmux | 3.4 |
@@ -83,7 +83,7 @@ P4 新增测试：`src/tests/compat.rs`（17）、`src/tests/compat_pty.rs`（9�
 
 | 用例 | X11 | Wayland | 证据 |
 | --- | --- | --- | --- |
-| `TERM` / `COLORTERM` 实际值 | 已验证\* | 已验证\* | `tests::compat_pty::terminal_env_is_what_programs_see`（真实 PTY 里 `$TERM`/`$COLORTERM`/`$TERM_PROGRAM`/`$TERM_PROGRAM_VERSION` = `xterm-256color` / `truecolor` / `siskin` / `0.2.0`）。值由 `src/domain/shell_spec.rs::terminal_env()` 显式设置，不继承父进程 |
+| `TERM` / `COLORTERM` 实际值 | 已验证\* | 已验证\* | `tests::compat_pty::terminal_env_is_what_programs_see`（真实 PTY 里 `$TERM`/`$COLORTERM`/`$TERM_PROGRAM`/`$TERM_PROGRAM_VERSION` = `xterm-256color` / `truecolor` / `siskin` / `0.3.0`）。值由 `src/domain/shell_spec.rs::terminal_env()` 显式设置，不继承父进程 |
 | resize 后 `stty size` 与应用行为 | 已验证\* | 已验证\* | `tests::compat_pty::resize_reports_new_size_and_output_keeps_flowing`（40×10 → 60×15，`stty size` 报 `15 60`，网格 15 行，之后输出继续流动）；已有 `tests::pty::resize_updates_the_pty_window_size`（100×20 → `20 100`） |
 | Bash 交互 | 已验证\* | 已验证\* | P3 `docs/shell-integration.md`：Bash 5.2.21 集成片段真实验证；日常 `sh`（dash）交互由全部 PTY 测试覆盖 |
 | Zsh 交互 | 已验证\* | 已验证\* | `tests::compat_pty::zsh_runs_under_the_pty`（Zsh 5.9 在 PTY 内输出 `$ZSH_VERSION`）；P3 文档另有交互式验证 |
@@ -151,7 +151,7 @@ P4 新增测试：`src/tests/compat.rs`（17）、`src/tests/compat_pty.rs`（9�
   二进制 1 个 `0755`；`/usr/bin/siskin`、`.desktop` 入口、11 种尺寸图标
   （含 5 种 `@2` 高分屏）与文档都在应有的位置。
 - 解包校验：`dpkg-deb -x` 到临时目录，`Exec=siskin %F`、`TryExec=siskin`、
-  `Icon=io.github.fzf.Siskin` 存在，`siskin --version` 打印 `siskin 0.2.0`。
+  `Icon=io.github.fzf.Siskin` 存在，`siskin --version` 打印 `siskin 0.3.0`。
 - 真实安装：`dpkg -i --force-depends` 安装成功，`dpkg -s` 为
   `install ok installed`，`/usr/bin/siskin`、`io.github.fzf.Siskin.desktop`、
   `48x48` 图标全部落位，`siskin --version` 正常。随后 `dpkg -r` 卸载，

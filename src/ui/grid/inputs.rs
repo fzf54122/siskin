@@ -41,6 +41,8 @@ pub(crate) struct GridInputs {
     /// 行内自动补全的后缀文本（光标之后、弱化色画的那段）。
     /// `None` 表示没有联想；位置由帧光标定，不在这里再传行列。
     pub ghost: Option<String>,
+    /// 可视区内的内嵌图片：格子区域 + 已解码纹理。
+    pub images: Vec<(crate::domain::images::CellRect, Arc<gpui::RenderImage>)>,
     pub cursor_slot: CursorSlot,
     pub origin_slot: OriginSlot,
     pub view: Entity<crate::app::SiskinApp>,

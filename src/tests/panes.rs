@@ -20,7 +20,7 @@ fn splitting_creates_a_second_pane_without_a_second_tab(cx: &mut TestAppContext)
     // 左右分屏：会话数 2，但标签仍是 1 个，分屏叶不进标签栏。
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 2);
     assert_eq!(read(&view, cx, |app| app.tab_indices().len()), 1);
-    assert!(cx.debug_bounds("session-1").is_none());
+    assert!(cx.debug_bounds("session-tab-1").is_none());
     let (first, second, active) = read(&view, cx, |app| {
         let ids = app.active_tab_tree().leaf_ids();
         (ids[0], ids[1], app.active_pane)
@@ -134,10 +134,22 @@ fn closing_the_last_pane_closes_the_tab(cx: &mut TestAppContext) {
     view.update(cx, |app, _| app.dispatch(Action::SplitVertical));
     redraw(cx);
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 2);
-    view.update(cx, |app, _| app.dispatch(Action::ClosePane));
+    // 新 pane 的 shell 可能已有前台作业，此时关闭会先弹确认；确认后再断言，
+    // 避免结果随 shell 启动时序摇摆。
+    view.update(cx, |app, _| {
+        app.dispatch(Action::ClosePane);
+        if app.close_request.is_some() {
+            app.confirm_close();
+        }
+    });
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 1);
     assert!(!read(&view, cx, |app| app.request_quit));
     // 只剩一个叶时再关 pane，等同于关标签：最后一个标签请求退出。
-    view.update(cx, |app, _| app.dispatch(Action::ClosePane));
+    view.update(cx, |app, _| {
+        app.dispatch(Action::ClosePane);
+        if app.close_request.is_some() {
+            app.confirm_close();
+        }
+    });
     assert!(read(&view, cx, |app| app.request_quit));
 }

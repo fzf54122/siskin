@@ -10,7 +10,6 @@
 use gpui::{AppContext as _, Keystroke};
 
 use crate::app::{Handled, SiskinApp};
-use crate::settings::Page;
 
 fn app(cx: &mut gpui::TestAppContext) -> gpui::Entity<SiskinApp> {
     cx.new(SiskinApp::new)
@@ -34,8 +33,8 @@ fn palette_filters_and_runs_actions(cx: &mut gpui::TestAppContext) {
         for ch in "关闭".chars() {
             app.palette_type(ch);
         }
-        let labels: Vec<_> = app.palette_entries().iter().map(|e| e.label).collect();
-        assert!(labels.contains(&"关闭当前会话"));
+        let labels: Vec<String> = app.palette_items().iter().map(|i| i.texts().0).collect();
+        assert!(labels.iter().any(|label| label == "关闭当前会话"));
         send(app, "enter");
         assert!(!app.palette_open());
     });
@@ -54,7 +53,7 @@ fn palette_escape_and_empty_query_behave(cx: &mut gpui::TestAppContext) {
         for ch in "xyz".chars() {
             app.palette_type(ch);
         }
-        assert!(app.palette_entries().is_empty());
+        assert!(app.palette_items().is_empty());
         send(app, "enter");
         assert!(!app.palette_open());
     });
@@ -67,15 +66,15 @@ fn shortcut_matrix_routes_each_combination_once(cx: &mut gpui::TestAppContext) {
     let app = app(cx);
     app.update(cx, |app, _| {
         let cases = [
-            (Page::Terminal, "ctrl-,", Page::Settings),
-            (Page::Settings, "ctrl-,", Page::Settings),
-            (Page::Settings, "ctrl-1", Page::Terminal),
-            (Page::Terminal, "ctrl-1", Page::Terminal),
+            ("terminal", "ctrl-,", "settings"),
+            ("settings", "ctrl-,", "settings"),
+            ("settings", "ctrl-1", "terminal"),
+            ("terminal", "ctrl-1", "terminal"),
         ];
         for (before, text, expected) in cases {
-            app.set_page(before);
+            super::views::set_page(app, before);
             assert!(send(app, text).is_some(), "{text} 应被快捷键环消费");
-            assert_eq!(app.page, expected, "{before:?} + {text}");
+            assert_eq!(super::views::page(app), expected, "{before:?} + {text}");
         }
     });
 }
@@ -132,5 +131,69 @@ fn search_opens_types_and_closes(cx: &mut gpui::TestAppContext) {
         );
         assert!(matches!(send(app, "escape"), Some(Handled::Redraw)));
         assert!(app.search.is_none());
+    });
+}
+
+#[gpui::test]
+fn palette_at_prefix_lists_sessions(cx: &mut gpui::TestAppContext) {
+    let app = app(cx);
+    app.update(cx, |app, _| {
+        app.open_palette();
+        app.palette_type('@');
+        let items = app.palette_items();
+        assert!(!items.is_empty(), "@ 模式应列出会话");
+        assert!(
+            items
+                .iter()
+                .all(|item| matches!(item, crate::app::PaletteItem::Session(..)))
+        );
+        send(app, "enter");
+        assert!(!app.palette_open());
+    });
+}
+
+#[gpui::test]
+fn palette_slash_prefix_opens_search_with_query(cx: &mut gpui::TestAppContext) {
+    let app = app(cx);
+    app.update(cx, |app, _| {
+        app.open_palette();
+        app.palette_type('/');
+        assert!(app.palette_items().is_empty(), "只有前缀时不应给出搜索项");
+        for ch in "err".chars() {
+            app.palette_type(ch);
+        }
+        let items = app.palette_items();
+        assert_eq!(items.len(), 1);
+        assert!(matches!(&items[0], crate::app::PaletteItem::Search(q) if q == "err"));
+        send(app, "enter");
+        assert!(!app.palette_open());
+        assert_eq!(
+            app.search.as_ref().map(|s| s.query.clone()).as_deref(),
+            Some("err")
+        );
+    });
+}
+
+#[gpui::test]
+fn palette_colon_prefix_jumps_to_settings_section(cx: &mut gpui::TestAppContext) {
+    let app = app(cx);
+    app.update(cx, |app, _| {
+        app.open_palette();
+        for ch in ":终端".chars() {
+            app.palette_type(ch);
+        }
+        let items = app.palette_items();
+        assert!(matches!(
+            items.first(),
+            Some(crate::app::PaletteItem::Settings(
+                crate::settings::SettingsSection::Terminal
+            ))
+        ));
+        send(app, "enter");
+        assert!(app.settings_open());
+        assert_eq!(
+            app.settings_section,
+            crate::settings::SettingsSection::Terminal
+        );
     });
 }

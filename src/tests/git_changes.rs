@@ -12,7 +12,7 @@ use std::process::Command;
 use gpui::{AppContext as _, TestAppContext};
 
 use super::views::{click, redraw, window};
-use crate::app::{AgentPanelTab, SiskinApp};
+use crate::app::SiskinApp;
 use crate::domain::git_changes::{
     DiffLineKind, GitFileStatus, GitSelection, GitViewError, parse_diff, parse_status,
 };
@@ -231,8 +231,7 @@ fn applying_status_keeps_selection_in_sync(cx: &mut TestAppContext) {
 fn changes_tab_renders_files_and_opens_diff(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     view.update(cx, |app, _| {
-        app.agent_panel_set_open(true);
-        app.select_agent_panel_tab(AgentPanelTab::Changes);
+        app.open_drawer(crate::domain::surface::Drawer::Changes);
         // 不让 render 期间真的去跑 git：pending 置位后刷新直接跳过。
         app.git_view.pending_status = true;
         app.git_view.dirty = false;
@@ -266,8 +265,7 @@ fn changes_tab_renders_files_and_opens_diff(cx: &mut TestAppContext) {
 fn changes_tab_shows_not_repo_state(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     view.update(cx, |app, _| {
-        app.agent_panel_set_open(true);
-        app.select_agent_panel_tab(AgentPanelTab::Changes);
+        app.open_drawer(crate::domain::surface::Drawer::Changes);
         app.git_view.pending_status = true;
         app.git_view.dirty = false;
         app.git_view.error = Some(GitViewError::NotRepo);
@@ -280,8 +278,7 @@ fn changes_tab_shows_not_repo_state(cx: &mut TestAppContext) {
 fn changes_tab_skips_clean_worktree(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     view.update(cx, |app, _| {
-        app.agent_panel_set_open(true);
-        app.select_agent_panel_tab(AgentPanelTab::Changes);
+        app.open_drawer(crate::domain::surface::Drawer::Changes);
         app.git_view.pending_status = true;
         app.git_view.dirty = false;
         app.git_view.status = Some(parse_status("## main\0"));

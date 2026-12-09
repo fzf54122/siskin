@@ -1,15 +1,12 @@
-use super::views::{click, read, redraw, window};
-use crate::{
-    domain::Action,
-    settings::{Page, ShellKind},
-    theme::ThemeId,
-};
+use super::views::{read, redraw, window};
+use crate::{domain::Action, settings::ShellKind, theme::ThemeId};
 use gpui::TestAppContext;
 
 #[gpui::test]
 fn a_failed_save_is_visible_on_the_settings_page(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "nav-settings");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
     assert!(cx.debug_bounds("settings-save-error").is_none());
     view.update(cx, |app, _| {
         app.save_error = Some("磁盘只读".to_string());
@@ -22,7 +19,7 @@ fn a_failed_save_is_visible_on_the_settings_page(cx: &mut TestAppContext) {
 fn menu_shell_action_updates_new_sessions_and_displayed_tab(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     view.update(cx, |app, _| {
-        app.set_page(Page::Settings);
+        super::views::set_page(app, "settings");
         app.dispatch(Action::SetShell(ShellKind::Bash))
     });
     // 已运行的会话保留自己的进程，改的是新建会话的默认值。
@@ -30,7 +27,7 @@ fn menu_shell_action_updates_new_sessions_and_displayed_tab(cx: &mut TestAppCont
     view.update(cx, |app, _| app.new_session());
     assert_eq!(read(&view, cx, |app| app.sessions.len()), 2);
     assert_eq!(read(&view, cx, |app| app.session().kind), ShellKind::Bash);
-    assert_eq!(read(&view, cx, |app| app.page), Page::Terminal);
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
 }
 
 #[gpui::test]

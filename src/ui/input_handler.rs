@@ -59,7 +59,7 @@ impl EntityInputHandler for SiskinApp {
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
         if let Some(edit) = self.editor() {
             edit.marked.clone().map(|range| edit.to_utf16(range))
-        } else if self.page == Page::Terminal {
+        } else if self.terminal_active() {
             self.session()
                 .marked
                 .as_ref()
@@ -97,7 +97,7 @@ impl EntityInputHandler for SiskinApp {
             for ch in text.chars() {
                 self.search_type(ch);
             }
-        } else if self.page == Page::Terminal && self.close_request.is_none() {
+        } else if self.terminal_active() && self.close_request.is_none() {
             self.session_mut().marked = None;
             self.paste_text(text);
         }
@@ -122,7 +122,7 @@ impl EntityInputHandler for SiskinApp {
                 edit.select_utf16(start + selected.start..start + selected.end);
             }
             self.editor_changed();
-        } else if self.page == Page::Terminal && self.close_request.is_none() {
+        } else if self.terminal_active() && self.close_request.is_none() {
             self.session_mut().marked = (!text.is_empty()).then(|| text.to_string());
         }
         window.notify_text_input_changed(&self.focus);

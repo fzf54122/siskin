@@ -26,12 +26,28 @@ pub(crate) enum VtEvent {
     /// OSC 133 标记，带标记到达时刻的稳定行号（从会话第一行起算的
     /// 单调行计数，跳转时用当前 `history_size` 换回绝对行）。
     ShellMark(ShellMark),
+    /// Kitty 图片传完：锚定在命令到达时的稳定行号与光标列。
+    Image {
+        line: i32,
+        column: i32,
+        image: crate::io::kitty_graphics::KittyImage,
+    },
 }
 
 impl std::fmt::Debug for VtEvent {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             VtEvent::Wakeup => write!(formatter, "Wakeup"),
+            VtEvent::Image {
+                line,
+                column,
+                image,
+            } => write!(
+                formatter,
+                "Image(id={} @{line}:{column}, {} bytes)",
+                image.image_id,
+                image.data.len()
+            ),
             VtEvent::Title(title) => write!(formatter, "Title({title})"),
             VtEvent::ResetTitle => write!(formatter, "ResetTitle"),
             VtEvent::Bell => write!(formatter, "Bell"),
@@ -69,6 +85,20 @@ impl VtListener {
     /// `B` 的列就是提示符末尾，ghost 输入起点用它。
     pub(crate) fn shell_mark(&self, line: i32, column: i32, mark: Osc133Mark) {
         self.emit(VtEvent::ShellMark(ShellMark::new(line, column, mark)));
+    }
+
+    /// 读线程专用：Kitty 图片同样走这条通道。
+    pub(crate) fn image(
+        &self,
+        line: i32,
+        column: i32,
+        image: crate::io::kitty_graphics::KittyImage,
+    ) {
+        self.emit(VtEvent::Image {
+            line,
+            column,
+            image,
+        });
     }
 }
 

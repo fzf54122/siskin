@@ -80,7 +80,7 @@ impl SiskinApp {
         }
         if let Some(text) = self.copy_selection_text() {
             self.session_mut().perch.selection = Some(text);
-            self.set_page(crate::settings::Page::Perch);
+            self.open_drawer(crate::domain::surface::Drawer::Perch);
         }
     }
 }

@@ -7,26 +7,28 @@ use super::views::{click, read, redraw, window};
 use crate::{
     app::{CloseRequest, Session},
     domain::{Action, SessionState},
-    settings::{Page, ShellKind, ThemeMode},
+    settings::{ShellKind, ThemeMode},
 };
 use gpui::{AppContext, EntityInputHandler, Keystroke, TestAppContext, px};
 
 #[gpui::test]
-fn approved_layout_keeps_tab_bar_as_the_only_rail(cx: &mut TestAppContext) {
+fn v2_shell_has_titlebar_rail_and_no_legacy_chrome(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
     redraw(cx);
+    // v2 外壳：28px 标题条 + 常驻会话栏，旧的品牌标、状态栏不再出现。
+    assert_eq!(cx.debug_bounds("titlebar").unwrap().size.height, px(28.));
     assert_eq!(
-        cx.debug_bounds("session-tabs").unwrap().size.height,
-        px(43.)
+        cx.debug_bounds("session-tab-0").unwrap().size.height,
+        px(22.)
     );
-    assert_eq!(cx.debug_bounds("session-0").unwrap().size.height, px(34.));
-    // 会话区从窗口左缘开始，顶部是品牌 / 标签导航。
-    assert!(cx.debug_bounds("workspace").unwrap().left() > px(0.));
-    assert!(cx.debug_bounds("brand-mark").is_some());
-    assert!(cx.debug_bounds("global-status-bar").is_some());
-    click(cx, "nav-settings");
-    assert!(cx.debug_bounds("session-tabs").is_none());
-    assert!(cx.debug_bounds("workspace-heading").is_none());
+    assert!(cx.debug_bounds("session-rail").unwrap().left() >= px(0.));
+    for id in ["brand-mark", "global-status-bar", "workspace-heading"] {
+        assert!(cx.debug_bounds(id).is_none(), "unexpected {id}");
+    }
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
+    // 设置是浮层：标题条保留，底下的终端仍在。
+    assert!(cx.debug_bounds("titlebar").is_some());
     assert!(cx.debug_bounds("theme-preview").is_none());
     let bounds: Vec<_> = ["color-accent", "color-background", "color-foreground"]
         .map(|id| cx.debug_bounds(id).unwrap())
@@ -42,7 +44,8 @@ fn approved_layout_keeps_tab_bar_as_the_only_rail(cx: &mut TestAppContext) {
 #[gpui::test]
 fn settings_arrows_do_not_mutate_preferences_or_send_terminal_input(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "nav-settings");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
     let before = read(&view, cx, |app| {
         (app.settings.mode, app.settings.font_index)
     });
@@ -54,9 +57,9 @@ fn settings_arrows_do_not_mutate_preferences_or_send_terminal_input(cx: &mut Tes
         )),
         before
     );
-    assert_eq!(read(&view, cx, |app| app.page), Page::Settings);
+    assert_eq!(read(&view, cx, super::views::page), "settings");
     cx.simulate_keystrokes("escape");
-    assert_eq!(read(&view, cx, |app| app.page), Page::Terminal);
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
 }
 
 #[gpui::test]
@@ -65,7 +68,8 @@ fn font_picker_filters_accepts_keyboard_and_returns_to_terminal(cx: &mut TestApp
     view.update(cx, |app, _| {
         app.mono_fonts = vec!["Noto Sans Mono".into(), "DejaVu Sans Mono".into()];
     });
-    click(cx, "nav-settings");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
     click(cx, "settings-section-2");
     click(cx, "toggle-font-picker");
     cx.simulate_input("Deja");
@@ -76,13 +80,14 @@ fn font_picker_filters_accepts_keyboard_and_returns_to_terminal(cx: &mut TestApp
     assert_eq!(read(&view, cx, |app| app.settings.font_family), 1);
     assert!(read(&view, cx, |app| app.font_picker.is_none()));
     click(cx, "settings-done");
-    assert_eq!(read(&view, cx, |app| app.page), Page::Terminal);
+    assert_eq!(read(&view, cx, super::views::page), "terminal");
 }
 
 #[gpui::test]
 fn color_editor_supports_selection_paste_validation_and_cancellation(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "nav-settings");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
     click(cx, "color-background");
     cx.simulate_keystrokes("ctrl-a");
     cx.update(|_, app| app.write_to_clipboard(gpui::ClipboardItem::new_string("#ABCDEF".into())));
@@ -106,7 +111,8 @@ fn color_editor_supports_selection_paste_validation_and_cancellation(cx: &mut Te
 #[gpui::test]
 fn color_preedit_replaces_utf16_range_without_writing_to_the_pty(cx: &mut TestAppContext) {
     let (view, cx) = window(cx);
-    click(cx, "nav-settings");
+    cx.simulate_keystrokes("ctrl-,");
+    redraw(cx);
     click(cx, "color-background");
     view.update_in(cx, |app, window, cx| {
         app.replace_and_mark_text_in_range(None, "abc", None, window, cx);
@@ -186,7 +192,7 @@ fn search_does_not_capture_keys_after_switching_to_settings(cx: &mut TestAppCont
     let app = cx.new(crate::app::SiskinApp::new);
     app.update(cx, |app, _| {
         app.open_search();
-        app.set_page(Page::Settings);
+        super::views::set_page(app, "settings");
         assert!(app.search.is_none());
         let before = app.settings.font_index;
         app.handle_key(&Keystroke::parse("up").unwrap());

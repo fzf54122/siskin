@@ -50,7 +50,6 @@ pub(crate) fn action_from_id(id: i32) -> Option<Action> {
         THEME_MODE => Action::CycleThemeMode,
         FONT_LARGER => Action::FontLarger,
         FONT_SMALLER => Action::FontSmaller,
-        TOGGLE_INSPECTOR => Action::ToggleInspector,
         SHELL_ZSH => Action::SetShell(ShellKind::Zsh),
         SHELL_BASH => Action::SetShell(ShellKind::Bash),
         SHELL_FISH => Action::SetShell(ShellKind::Fish),

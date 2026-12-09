@@ -17,9 +17,6 @@ pub(crate) struct FontPicker {
 
 impl SiskinApp {
     pub(crate) fn editor(&self) -> Option<&TextEdit> {
-        if let Some(dialog) = &self.model_config_dialog {
-            return dialog.draft.field(dialog.focused);
-        }
         self.color_edit
             .as_ref()
             .map(|edit| &edit.draft)
@@ -28,18 +25,18 @@ impl SiskinApp {
             // `keys.rs` 的 rename_stage 排在 color_edit_stage 之前，
             // 改名打开时按键不会落到这里的取色/字体分支。
             .or_else(|| self.tab_rename.as_ref().map(|rename| &rename.edit))
+            .or_else(|| self.prompt_edit.as_ref().map(|(_, edit)| edit))
     }
 
     pub(crate) fn editor_mut(&mut self) -> Option<&mut TextEdit> {
-        if let Some(dialog) = self.model_config_dialog.as_mut() {
-            return dialog.draft.field_mut(dialog.focused);
-        }
         if let Some(edit) = self.color_edit.as_mut() {
             Some(&mut edit.draft)
         } else if let Some(picker) = self.font_picker.as_mut() {
             Some(&mut picker.query)
+        } else if let Some(rename) = self.tab_rename.as_mut() {
+            Some(&mut rename.edit)
         } else {
-            self.tab_rename.as_mut().map(|rename| &mut rename.edit)
+            self.prompt_edit.as_mut().map(|(_, edit)| edit)
         }
     }
 
@@ -59,7 +56,6 @@ impl SiskinApp {
 
     pub(crate) fn toggle_font_picker(&mut self) {
         self.color_edit = None;
-        self.model_config_dialog = None;
         self.font_picker = self.font_picker.is_none().then(FontPicker::default);
         self.request_focus = true;
     }
@@ -83,9 +79,6 @@ impl SiskinApp {
     }
 
     pub(crate) fn edit_key(&mut self, press: &KeyPress<'_>) {
-        if self.model_config_dialog.is_some() {
-            return self.model_dialog_key(press);
-        }
         match press.key {
             "escape" | "tab" => {
                 self.color_edit = None;
@@ -112,23 +105,6 @@ impl SiskinApp {
                     picker.scroll.scroll_to_item(picker.selected);
                 }
             }
-            _ => self.edit_text_key(press),
-        }
-    }
-
-    /// 模型对话框打开时：Esc 关闭，Tab/Enter 换字段，
-    /// 最后一个字段回车保存，其余按键进当前字段。
-    fn model_dialog_key(&mut self, press: &KeyPress<'_>) {
-        let last = crate::domain::model_config::MODEL_FIELD_COUNT - 1;
-        let on_last = self
-            .model_config_dialog
-            .as_ref()
-            .is_some_and(|dialog| dialog.focused == last);
-        match press.key {
-            "escape" => self.close_model_config(),
-            "tab" => self.cycle_model_field(press.shift),
-            "enter" if on_last => self.save_model_config(),
-            "enter" => self.cycle_model_field(false),
             _ => self.edit_text_key(press),
         }
     }

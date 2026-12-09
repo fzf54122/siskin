@@ -282,3 +282,32 @@ fn classify(line: &str) -> DiffLineKind {
         DiffLineKind::Context
     }
 }
+
+/// 解析 `git diff --numstat` 输出：返回（文件数, 新增行, 删除行）。
+/// 二进制文件的计数是 `-`，只计文件数。
+pub(crate) fn parse_numstat(raw: &str) -> (usize, usize, usize) {
+    let mut total = (0, 0, 0);
+    for line in raw.lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(added), Some(deleted), Some(_)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        total.0 += 1;
+        total.1 += added.parse::<usize>().unwrap_or(0);
+        total.2 += deleted.parse::<usize>().unwrap_or(0);
+    }
+    total
+}
+
+#[cfg(test)]
+mod numstat_tests {
+    use super::parse_numstat;
+
+    #[test]
+    fn sums_lines_and_counts_binary_files() {
+        let raw = "10 2 src/a.rs\n-  -  logo.png\n3 0 README.md\n";
+        assert_eq!(parse_numstat(raw), (3, 13, 2));
+        assert_eq!(parse_numstat(""), (0, 0, 0));
+    }
+}

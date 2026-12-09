@@ -17,16 +17,15 @@ pub(crate) enum Action {
     Clear,
     Quit,
     OpenPalette,
+    /// 指令层直接进 `@` 会话模式（Ctrl+Shift+O）。
+    OpenSessionLayer,
     OpenSettings,
     OpenTerminal,
-    ToggleAgentSidebar,
-    OpenSiskinAgent,
     CycleThemeMode,
     /// 从命令面板点选一套i置主题；见 `Settings::set_theme`。
     SetTheme(ThemeId),
     FontLarger,
     FontSmaller,
-    ToggleInspector,
     NextSession,
     PreviousSession,
     /// 上下分屏：横向分隔线，新 pane 在下方。
@@ -51,6 +50,17 @@ pub(crate) enum Action {
     CycleGlassOpacity,
     /// 重命名当前（活动）标签：双击标签是同一入口。
     RenameSession,
+    /// 会话栏展开 / 收起（Ctrl+Shift+B）。
+    ToggleRail,
+    /// 把终端选区收进栖木（Ctrl+Shift+S）。
+    CapturePerchSelection,
+    /// 命令抽屉开/关（Ctrl+Shift+H）。
+    /// 变更抽屉开/关（Ctrl+Shift+E）。
+    ToggleChangesDrawer,
+    ToggleCommandsDrawer,
+    /// 栖木抽屉开/关（Ctrl+Shift+A）。
+    TogglePerchDrawer,
+    ToggleAgentsDrawer,
 }
 
 /// 动作的副作用范围。图形层据此决定刷新窗口还是退出。

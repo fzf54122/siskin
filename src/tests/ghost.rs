@@ -7,17 +7,16 @@
 //! Right 接受一个词、Esc 取消、与命令面板的互不干扰。
 //! `C` 捕获进建议来源的测试在 `tests/pty_osc133.rs`（标记侧）。
 //!
-//! `poll_until` / `new_pty_session` / `write_session` / `frame_text`
-//! 与 `tests/compat_gui.rs` 的 harness 同形（那个文件不动，
-//! 这里复制一份只为 ghost 用）；`cat` 用来接管输入——它只回显，
-//! 不做行编辑，提示符锚点由测试直接按帧光标注入。
+//! 测试直接在 PTY 中运行 `cat`，不依赖登录 Shell 的提示符或行编辑；
+//! 提示符锚点由测试按帧光标注入。
 
 use std::time::{Duration, Instant};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
-use super::views::{click, read, window};
+use super::views::{read, window};
 use crate::app::{Handled, SiskinApp};
+use crate::domain::session::SessionSpec;
 use crate::domain::shell_marks::{Osc133Mark, ShellMark};
 
 /// `wait_until` 只等 2 秒；并行负载下 PTY 启动与 `cat` 回写可能更慢，
@@ -44,26 +43,6 @@ fn poll_until(
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-}
-
-/// 新建一个带真实 PTY 的会话并切到它。返回时 PTY 已派生，
-/// shell 可能还在启动，输入会进 PTY 缓冲，按序执行。
-fn new_pty_session(cx: &mut TestAppContext) -> (Entity<SiskinApp>, &mut VisualTestContext) {
-    let (view, cx) = window(cx);
-    click(cx, "new-session");
-    assert!(
-        poll_until(&view, cx, |app| app.sessions.len() == 2),
-        "点 new-session 后会话数未变成 2"
-    );
-    assert!(
-        poll_until(&view, cx, |app| app.active_index() == 1),
-        "新建会话后焦点未切到新会话"
-    );
-    assert!(
-        poll_until(&view, cx, |app| app.session().pty().is_some()),
-        "新建会话没有 PTY"
-    );
-    (view, cx)
 }
 
 fn write_session(view: &Entity<SiskinApp>, cx: &mut VisualTestContext, bytes: &[u8]) {
@@ -132,8 +111,16 @@ fn record_command(
     inject_mark(view, cx, Osc133Mark::CommandInput);
     write_session(view, cx, format!("{command}\n").as_bytes());
     assert!(
-        poll_until(view, cx, |app| frame_text(app).contains(command)),
-        "命令回显 15 秒内未出现：{command}"
+        poll_until(view, cx, |app| {
+            // TTY 先回显、cat 再输出；下一条 B 锚点必须落在两次回显之后。
+            app.session().frame.cursor.column == 0
+                && frame_text(app)
+                    .lines()
+                    .filter(|line| line.trim_end() == command)
+                    .count()
+                    >= 2
+        }),
+        "命令的两次回显 15 秒内未完成：{command}"
     );
     inject_mark(view, cx, Osc133Mark::PreExec);
     assert!(
@@ -148,20 +135,22 @@ fn record_command(
     );
 }
 
-/// 带真实 PTY 的 ghost 会话：默认 shell 里跑 `cat`，
-/// 建议来源里已有两条命令，当前行是空行，`B` 锚点已注入。
+/// 带真实 PTY 的 ghost 会话：建议来源已有两条命令，当前空行已注入 `B` 锚点。
 fn ghost_ready(cx: &mut TestAppContext) -> (Entity<SiskinApp>, &mut VisualTestContext) {
-    let (view, cx) = new_pty_session(cx);
-    assert!(
-        poll_until(&view, cx, |app| !frame_text(app).trim().is_empty()),
-        "shell 15 秒内未输出提示符"
-    );
-    write_session(&view, cx, b"cat\n");
+    let (view, cx) = window(cx);
+    view.update(cx, |app, _| {
+        let spec = SessionSpec::command(
+            "ghost 测试",
+            "/bin/sh".into(),
+            vec!["-c".into(), "printf 'ghost-ready\\n'; exec cat".into()],
+        );
+        app.spawn_spec(0, &spec).expect("测试需要 PTY");
+    });
     assert!(
         poll_until(&view, cx, |app| {
-            frame_text(app).contains("cat") && app.session().frame.cursor.column == 0
+            frame_text(app).contains("ghost-ready") && app.session().frame.cursor.column == 0
         }),
-        "cat 15 秒内未接管输入"
+        "测试 PTY 15 秒内未就绪"
     );
     record_command(&view, cx, "git status", "git s", "tatus");
     record_command(&view, cx, "git commit -m \"x\"", "git c", "ommit -m \"x\"");

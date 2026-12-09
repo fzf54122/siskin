@@ -112,7 +112,6 @@ fn every_action_except_open_palette_has_an_entry() {
         Action::CycleThemeMode,
         Action::FontLarger,
         Action::FontSmaller,
-        Action::ToggleInspector,
         Action::NextSession,
         Action::PreviousSession,
         Action::SplitHorizontal,
@@ -131,7 +130,10 @@ fn every_action_except_open_palette_has_an_entry() {
         Action::ToggleGlass,
         Action::CycleGlassOpacity,
         Action::RenameSession,
-        Action::ToggleAgentSidebar,
+        Action::TogglePerchDrawer,
+        Action::OpenSessionLayer,
+        Action::ToggleChangesDrawer,
+        Action::ToggleAgentsDrawer,
     ] {
         assert!(actions.contains(&action), "缺少动作条目：{action:?}");
     }

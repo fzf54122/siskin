@@ -7,42 +7,43 @@
 //! `app/actions.rs`，PTY 事件由 `app/events.rs` 消费。
 
 mod actions;
-pub(crate) mod agent_providers;
-mod agent_sidebar;
+mod agent_ops;
 mod clipboard;
 mod close_ops;
 mod editor_ops;
 pub(crate) mod events;
+mod events_apply;
 pub(crate) mod fuzzy;
 mod ghost;
 mod git_ops;
 mod glass_ops;
 mod keys;
 mod menu_ops;
-mod model_config;
 mod palette;
+mod palette_entries;
 pub(crate) mod pane;
 mod pane_ops;
 pub(crate) mod perch;
 mod prefs_ops;
 mod search_ops;
 pub(crate) mod session;
+mod sessions;
 mod shell_marks;
 mod state;
 mod tab_ops;
 mod terminal_ops;
 mod theme_ops;
-mod workspace_ops;
+pub(crate) mod workspace_ops;
 
-pub(crate) use actions::{PALETTE_ENTRIES, PaletteEntry};
-pub(crate) use agent_sidebar::{AgentPanelState, AgentPanelTab};
 pub(crate) use close_ops::CloseRequest;
 pub(crate) use editor_ops::FontPicker;
 pub(crate) use keys::Handled;
-pub(crate) use palette::CommandPalette;
+pub(crate) use palette::{CommandPalette, PaletteItem};
+pub(crate) use palette_entries::PALETTE_ENTRIES;
 pub(crate) use pane::{PaneDrag, SplitDirection};
 pub(crate) use search_ops::SearchState;
-pub(crate) use session::{Session, Sessions};
+pub(crate) use session::Session;
+pub(crate) use sessions::Sessions;
 
 /// `mechanical` 的输入：带着窗口上下文算出来的真实值。
 struct Boot {
@@ -57,14 +58,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// 内嵌图片解码缓存：键为（会话 id、image_id、锚点行、锚点列、数据长度）。
+pub(crate) type ImageCache = std::cell::RefCell<
+    std::collections::HashMap<(u64, u32, i32, i32, usize), std::sync::Arc<gpui::RenderImage>>,
+>;
+
 use gpui::{Bounds, FocusHandle, Pixels, SharedString, WindowBackgroundAppearance};
 
 use crate::domain::RenderMetrics;
-use crate::domain::{Action, SessionSpec, ShellKind, WorkspaceUi};
+use crate::domain::{Action, SessionSpec, ShellKind};
 use crate::io::ansi::AnsiColors;
 use crate::io::dbusmenu::{GlobalMenu, MenuState};
 use crate::io::vt::VtEvent;
-use crate::settings::{Page, Settings, SettingsSection};
+use crate::settings::{Settings, SettingsSection};
 use crate::theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,27 +111,11 @@ pub(crate) struct SiskinApp {
     /// 命令面板的“最近操作”：最近 5 条，最新的在前；面板打开时
     /// 空查询会把它们排在最前面。
     pub(crate) palette_recent: Vec<Action>,
-    /// AI 侧栏展开状态与当前视图。
-    pub(crate) agent_panel: AgentPanelState,
-    /// Final workspace contract: the contextual right panel is optional and
-    /// has exactly one selected surface when visible.
-    pub(crate) workspace_ui: WorkspaceUi,
-    /// OSC 133 状态的 250ms 节流缓存。
-    pub(crate) agent_sidebar_cache: crate::domain::agent_sidebar::SidebarCache,
-    /// 已发现的本机 Agent Provider 与用户确认后的安装预览 / 进度。
-    /// 目录扫描与安装执行均不读取项目源码。
-    pub(crate) agent_providers: crate::app::agent_providers::ProviderState,
-    /// Siskin 自己的 Agent runtime，独立于外部 CLI Provider。
-    pub(crate) siskin_agent: crate::domain::agent_runtime::SiskinAgentState,
-    /// Siskin Agent 的模型配置对话框；打开时接管文本编辑。
-    pub(crate) model_config_dialog: Option<model_config::ModelConfigDialog>,
-    /// 会话内确认的模型配置；不落盘，runtime 就绪前不产生任何连接。
-    pub(crate) session_model: Option<crate::domain::model_config::SavedModelConfig>,
+    /// 终端之外的临时层：最多一个浮层加一个抽屉（见 `domain::surface`）。
+    pub(crate) surface: crate::domain::surface::Surface,
     /// 变更页的 Git 状态 / diff 缓存，后台只读采集（见 `git_ops.rs`）。
     pub(crate) git_view: crate::domain::git_changes::GitView,
     pub settings_section: SettingsSection,
-    pub inspector_open: bool,
-    pub page: Page,
     pub settings: Settings,
     /// 最后一次推给平台窗口的背景外观；`None` 表示还没推过，
     /// 首帧按玻璃开关同步（`sync_glass_appearance`）。
@@ -151,8 +141,28 @@ pub(crate) struct SiskinApp {
     pub(crate) window_title: Option<String>,
     /// `-e <cmd>` 会话：子进程退出即关闭窗口。
     pub exit_on_child_exit: bool,
-    /// 会话派生失败时顶栏显示的一行提示。
-    pub status: Option<String>,
+    /// 右下角的一行提示，带级别（普通提示 / 错误）。
+    pub status: Option<workspace_ops::Status>,
+    /// 提示到期时刻；`set_status` 设为 3 秒后，事件循环到期清除。
+    pub(crate) status_until: Option<Instant>,
+    /// 内嵌图片解码缓存：同一张图只解码一次；超过上限整体清空。
+    pub(crate) image_cache: ImageCache,
+    /// 各会话里正在跑的 Agent CLI：`(会话 id, 名称)`，来自 `/proc`。
+    pub(crate) agents: Vec<(u64, String)>,
+    /// 上次扫描 `/proc` 的时刻，限频 2 秒。
+    pub(crate) agents_scanned: Instant,
+    /// 代理会话进程树监听的 TCP 端口：会话 id → 端口，来自 `/proc/net/tcp`。
+    pub(crate) agent_ports: std::collections::HashMap<u64, Vec<u16>>,
+    /// Prompt Queue 输入框：目标会话 id 与草稿。`None` 表示未打开。
+    pub(crate) prompt_edit: Option<(u64, crate::domain::text_edit::TextEdit)>,
+    /// 代理会话目录的 diff 统计：会话 id →（文件数, +行, −行）。
+    pub(crate) agent_stats: std::collections::HashMap<u64, (usize, usize, usize)>,
+    pub(crate) agent_stats_pending: bool,
+    pub(crate) agent_stats_at: Option<Instant>,
+    /// 代理会话目录当前分支的 PR：会话 id → 摘要，来自 `gh pr view`。
+    pub(crate) agent_prs: std::collections::HashMap<u64, crate::domain::pull_request::PrSummary>,
+    pub(crate) agent_prs_pending: bool,
+    pub(crate) agent_prs_at: Option<Instant>,
     pub window_id: u64,
     pub(crate) drag: Option<(isize, usize)>,
     /// 每个会话一条事件通道，关闭会话时按 id 移除。
@@ -251,77 +261,6 @@ impl SiskinApp {
     pub(crate) fn set_shell(&mut self, kind: ShellKind) {
         self.settings.shell = kind;
         self.commit_settings();
-    }
-
-    // ---- 命令面板 ----
-
-    pub(crate) fn open_palette(&mut self) {
-        self.font_picker = None;
-        self.color_edit = None;
-        self.model_config_dialog = None;
-        self.palette = Some(CommandPalette::default());
-        self.request_focus = true;
-    }
-
-    pub(crate) fn close_palette(&mut self) {
-        self.palette = None;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn palette_open(&self) -> bool {
-        self.palette.is_some()
-    }
-
-    pub(crate) fn palette_entries(&self) -> Vec<&'static PaletteEntry> {
-        let Some(palette) = self.palette.as_ref() else {
-            return PALETTE_ENTRIES.iter().collect();
-        };
-        palette
-            .ranked(&self.palette_recent)
-            .into_iter()
-            .map(|(index, _)| &PALETTE_ENTRIES[index])
-            .collect()
-    }
-
-    /// 命令面板的“最近操作”：最多 5 条，最新的在前；打开面板
-    /// 本身不记，避免每次打开都把它顶到第一位。
-    pub(crate) fn record_recent(&mut self, action: Action) {
-        self.palette_recent.retain(|&item| item != action);
-        self.palette_recent.insert(0, action);
-        self.palette_recent.truncate(5);
-    }
-
-    pub(crate) fn palette_type(&mut self, ch: char) {
-        if let Some(palette) = self.palette.as_mut() {
-            palette.type_char(ch);
-        }
-    }
-
-    pub(crate) fn palette_backspace(&mut self) {
-        if let Some(palette) = self.palette.as_mut() {
-            palette.backspace();
-        }
-    }
-
-    pub(crate) fn palette_move(&mut self, down: bool) {
-        let count = self.palette_entries().len();
-        if let Some(palette) = self.palette.as_mut() {
-            palette.move_selection(down, count);
-        }
-    }
-
-    pub(crate) fn palette_confirm(&mut self) {
-        let Some(palette) = self.palette.clone() else {
-            return;
-        };
-        let entries = self.palette_entries();
-        let Some(entry) = entries.get(palette.selected.min(entries.len().saturating_sub(1))) else {
-            self.close_palette();
-            return;
-        };
-        let action = entry.action;
-        self.close_palette();
-        self.dispatch(action);
     }
 
     /// P0 性能采样开/关。只翻共享采样器的开关，不写终端内容、

@@ -15,6 +15,7 @@ mod cache;
 mod cursor;
 mod element;
 mod ghost;
+pub(crate) mod image_layer;
 mod inputs;
 mod paint;
 mod runs;
@@ -91,6 +92,8 @@ pub(crate) struct TerminalGrid {
     ghost: Option<String>,
     /// ghost 文本颜色：前景向底色弱化 45%，与正常文字区分开。
     ghost_color: u32,
+    /// 内嵌图片，画在文字之上、光标之下。
+    images: Vec<(crate::domain::images::CellRect, Arc<gpui::RenderImage>)>,
     cursor_slot: CursorSlot,
     origin_slot: OriginSlot,
     view: gpui::Entity<crate::app::SiskinApp>,
@@ -117,6 +120,7 @@ impl TerminalGrid {
             highlights: inputs.highlights,
             current_match: inputs.current_match,
             ghost: inputs.ghost,
+            images: inputs.images,
             ghost_color: mix(inputs.palette_bg, inputs.palette_fg, 0.45),
             cursor_slot: inputs.cursor_slot,
             origin_slot: inputs.origin_slot,

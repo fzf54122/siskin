@@ -24,7 +24,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::ShellKind;
-use crate::settings::{CustomTheme, FONT_SIZES, Settings, ThemeId, ThemeMode};
+use crate::settings::{
+    CustomTheme, FONT_SIZES, RailState, Settings, TabPosition, ThemeId, ThemeMode,
+};
 use crate::theme::glass::GLASS_OPACITY_DEFAULT;
 
 /// 当前配置版本。迁移链从 1 开始，每加一版在这里和 `migrate` 里各加一步。
@@ -51,6 +53,10 @@ pub(crate) struct Preferences {
     pub font_family: Option<String>,
     pub font_size: f32,
     pub shell: ShellKind,
+    /// 会话栏展开 / 收起；旧配置缺字段时默认展开。
+    pub rail: RailState,
+    /// 标签位置；旧配置缺字段时默认顶部。
+    pub tab_position: TabPosition,
     /// 上次关闭时的会话快照，用于「恢复上次会话」。单条损坏时只丢
     /// 那一条（见 `de_lenient_sessions`），不让整份配置失效。
     #[serde(default, deserialize_with = "de_lenient_sessions")]
@@ -69,6 +75,8 @@ impl Default for Preferences {
             font_family: None,
             font_size: 13.,
             shell: ShellKind::Zsh,
+            rail: RailState::Expanded,
+            tab_position: TabPosition::Top,
             sessions: Vec::new(),
         }
     }
@@ -100,6 +108,8 @@ impl Preferences {
             font_family: fonts.get(settings.font_family).cloned(),
             font_size: settings.font_size(),
             shell: settings.shell,
+            rail: settings.rail,
+            tab_position: settings.tab_position,
             ..Self::default()
         }
     }
@@ -116,6 +126,8 @@ impl Preferences {
             .position(|size| *size == self.font_size)
             .unwrap_or(2);
         settings.shell = self.shell;
+        settings.rail = self.rail;
+        settings.tab_position = self.tab_position;
         settings.glass = self.glass;
         // 手改的透度可能越界或非有限，在这里钳制，不拒绝整份配置。
         settings.set_glass_opacity(self.glass_opacity);

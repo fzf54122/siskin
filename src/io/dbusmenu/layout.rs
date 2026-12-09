@@ -41,7 +41,6 @@ pub(crate) fn build_layout(theme: &str, shell: &str) -> MenuItem {
                     MenuItem::item(FONT_LARGER, "放大字号"),
                     MenuItem::item(FONT_SMALLER, "缩小字号"),
                     MenuItem::separator(120),
-                    MenuItem::item(TOGGLE_INSPECTOR, "显示/隐藏会话信息"),
                     MenuItem::submenu(
                         SHELL,
                         "Shell",

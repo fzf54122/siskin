@@ -96,7 +96,6 @@ fn menu_ids_and_actions_stay_in_sync_with_the_layout() {
         ids::THEME_MODE,
         ids::FONT_LARGER,
         ids::FONT_SMALLER,
-        ids::TOGGLE_INSPECTOR,
         ids::SHELL_ZSH,
         ids::SHELL_BASH,
         ids::SHELL_FISH,

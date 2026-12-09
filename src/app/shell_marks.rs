@@ -32,6 +32,7 @@ impl Session {
             }
             crate::domain::shell_marks::Osc133Mark::CommandEnd { .. } => {
                 self.ghost.on_command_end();
+                self.prompt_queue.on_command_end();
             }
         }
         self.shell_marks.apply(mark);

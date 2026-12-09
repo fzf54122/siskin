@@ -20,23 +20,19 @@
 
 ![Siskin 设置页](docs/settings-verified.png)
 
-> 以上截图是旧版界面，当前工作区已调整为顶部品牌 / 会话标签、终端主区、
-> 右侧 AI 工作台与底部 PTY 状态栏。新版桌面截图待补。
+> 以上截图是旧版界面，当前界面已改为标题条、左侧会话栏、终端主区与右侧按需抽屉。
+> 新版桌面截图待补。
 
 ## 这是什么
 
 打开就是你的登录 shell。会话跑在独立的伪终端里，`alacritty_terminal`
 负责 VT 状态机与网格，GPUI 负责把网格画到窗口上。
 
-工作区以终端为主：顶栏包含品牌和主题切换；下一行展示项目目录与会话标签。
-终端面板与右侧 AI 助手 / 上下文区域并排，底部状态栏显示当前会话、工作目录和 PTY 网格尺寸。
-窄窗口下右侧区域自动隐藏以保留终端空间。
-
-当前 AI 工作台是 UI 框架，不是已接入的 AI Agent：助手页明确显示 Agent CLI 尚未接入；
-任务页展示来自 OSC 133 的 shell 命令状态，并按 `/proc` 认出已知 Agent CLI 后亮一个
-CLI 名徽章（识别是真实的，不猜）；变更页接入只读的 Git 状态与 diff
-审阅（只跑 `git status` / `git diff`，不写仓库、不自动发送源码）。
-不会把 shell 命令状态伪装成 Agent 状态。
+界面只有三块常驻内容：顶部标题条（会话标签、当前目录、git 分支）、左侧会话栏、终端主区。
+右侧按需出现一个抽屉：变更（只读 `git status` / `git diff`）、命令（OSC 133 命令记录）、
+栖木（当前分屏的本地上下文夹）、代理（会话里跑着已知 Agent CLI 时才可用）。
+`Ctrl+Shift+P` / `Ctrl+K` 打开指令层，设置是居中的覆盖层。
+没有真实数据源的内容不会出现在界面上，不会把 shell 命令状态伪装成 Agent 状态。
 
 能做的事：
 
@@ -48,9 +44,10 @@ CLI 名徽章（识别是真实的，不猜）；变更页接入只读的 Git �
 - `Ctrl+Click` 打开 OSC 8 超链接，或输出里的路径与 `path:line:col`。
 - 自定义主题的文字颜色按 WCAG 4.5 校正后才生效，不会把终端设成看不见。
 - 主题、字体、Shell、字号改完立即生效并保存。
+- 内嵌图片：Kitty graphics（直传 `t=d`）、iTerm2 `OSC 1337;File=` 与 Sixel。
 
-明确不做：SSH 客户端、完整代码编辑器、Windows / macOS 安装包、
-sixel 与 kitty graphics protocol。Linux 之外的平台只保证能编译。
+明确不做：SSH 客户端、完整代码编辑器、Windows / macOS 安装包。
+Linux 之外的平台只保证能编译。
 
 ## 运行
 
@@ -108,12 +105,17 @@ siskin -V                        # 打印版本
 | `Shift+PageUp/PageDown` | 向上 / 向下翻一页 |
 | `Shift+Home` / `Shift+End` | 跳到滚动区顶 / 底 |
 | 拖选 / `Shift+拖选` | 本地选区；应用开启鼠标上报时 `Shift` 强制本地 |
-| `Ctrl+K` | 命令面板 |
+| `Ctrl+Shift+P` / `Ctrl+K` | 指令层：`>` 动作 · `@` 会话 · `/` 回滚搜索 · `:` 设置 |
+| `Ctrl+Shift+O` | 指令层直接进 `@` 会话模式 |
 | `Ctrl+,` | 打开设置 |
 | `Ctrl+1` | 回到终端 |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 切换会话 |
-| `Ctrl+Shift+I` | 显示 / 收起右侧会话信息 |
-| `Ctrl+Shift+A` | 打开[栖木](docs/design/perch.md)：当前分屏的本地上下文夹；`Esc` 返回终端 |
+| `Ctrl+Shift+B` | 展开 / 收起左侧会话栏（偏好落盘；窗宽 ≤ 1080px 时自动收起） |
+| `Ctrl+Shift+E` | 右侧变更抽屉（只读 diff） |
+| `Ctrl+Shift+H` | 右侧命令抽屉（OSC 133） |
+| `Ctrl+Shift+A` | 右侧[栖木](docs/design/perch.md)抽屉：当前分屏的本地上下文夹；`Esc` 关闭 |
+| `Ctrl+Shift+S` | 把当前选区收进栖木 |
+| `Ctrl+Shift+I` | 右侧代理抽屉（仅在会话里跑着 Agent CLI 时可用） |
 | `Ctrl+Shift+T` | 循环切换主题模式 |
 | `Ctrl+Shift+F` | 搜索滚动区；`Enter` 下一个，`Shift+Enter` 上一个，`Esc` 关闭 |
 | `Ctrl+Click` | 打开光标下的链接或 `path:line:col` |
@@ -185,7 +187,7 @@ Wayland 全局菜单尚未验证。
 ```bash
 cargo build --release --locked
 python3 scripts/build_deb.py --skip-build
-sudo apt install ./target/debian/siskin_0.2.0_amd64.deb
+sudo apt install ./target/debian/siskin_0.3.0_amd64.deb
 ```
 
 图标是成品位图组，放在 `assets/icons/`：`16/32/64/128/180/256/512/1024` 来自设计稿，
@@ -202,49 +204,45 @@ src/
 ├── app/               应用状态，不依赖具体渲染
 │   ├── mod.rs         SiskinApp 结构与查询方法
 │   ├── session.rs     会话仓储与 PTY 持有
-│   ├── events.rs      VT 事件消费、会话派生生命周期
+│   ├── events.rs      VT 事件消费、会话派生生命周期、未读标记
 │   ├── keys.rs        按键责任链
-│   ├── actions.rs     Action 枚举与 dispatch
-│   ├── clipboard.rs   系统剪贴板桥接
-│   ├── palette.rs     命令面板状态
-│   ├── prefs_ops.rs   设置加载 / 保存
-│   ├── menu_ops.rs    全局菜单生命周期
-│   ├── close_ops.rs   关闭确认与会话关闭
+│   ├── actions.rs     Action dispatch 与指令层动作表
+│   ├── palette.rs     指令层状态（`>` `@` `/` `:` 四种模式）
+│   ├── fuzzy.rs       指令层模糊匹配
+│   ├── workspace_ops.rs Surface 切换、抽屉、提示
+│   ├── tab_ops.rs / pane_ops.rs / close_ops.rs  标签、分屏、关闭确认
 │   ├── terminal_ops.rs 写入、选区、滚动、鼠标上报、打开链接
-│   ├── search_ops.rs 滚动区搜索状态
-│   ├── workspace_ops.rs 工作目录与侧栏标题
-│   ├── editor_ops.rs 颜色编辑框
-│   └── theme_ops.rs   主题与取色
+│   ├── git_ops.rs / shell_marks.rs / ghost.rs / perch.rs  变更、OSC 133、行内补全、栖木
+│   └── prefs_ops.rs / theme_ops.rs / glass_ops.rs / clipboard.rs / menu_ops.rs / search_ops.rs / editor_ops.rs
 ├── domain/            纯数据，不 use gpui / zbus
-│   ├── action.rs      Action、ActionEffect
-│   ├── key.rs         与框架无关的按键描述
-│   ├── metrics.rs     字形度量与行列换算
-│   ├── scroll.rs      平滑滚动的亚行余量
-│   ├── session.rs     SessionState 状态机、SessionSpec
-│   └── shell_spec.rs  ShellKind → ShellSpec
+│   ├── surface.rs     Surface 状态机：浮层与抽屉
+│   ├── action.rs / key.rs / session.rs / shell_spec.rs
+│   ├── images.rs      内嵌图片存储与限额
+│   ├── git_changes.rs / shell_marks.rs / ghost.rs / prompt_queue.rs / pull_request.rs / agent_catalog.rs
+│   └── metrics.rs / scroll.rs / text_edit.rs / perf*
 ├── io/                系统边界，不 use gpui
-│   ├── pty.rs         PTY 派生、写端、resize、子进程回收
+│   ├── pty*.rs        PTY 派生、读线程、写端、resize、子进程回收
 │   ├── vt/            alacritty_terminal 封装（event / view）
-│   ├── ansi.rs        ANSI / 256 / truecolor → RGB
-│   ├── keys.rs        按键 → PTY 字节、bracketed paste、鼠标上报
-│   ├── links.rs       链接与路径识别、白名单打开
-│   ├── search.rs      滚动区匹配区间
-│   ├── instance.rs    第二实例转发
+│   ├── kitty_graphics/ / iterm_images.rs / sixel.rs  内嵌图片协议解析
+│   ├── osc133.rs / git.rs / gh.rs / procs.rs / agent_install.rs
+│   ├── ansi.rs / keys.rs / links.rs / search.rs / history_search.rs / instance.rs
 │   ├── preferences/   版本化配置与 Store trait
 │   └── dbusmenu/      全局菜单
 ├── ui/                GPUI 视图
 │   ├── mod.rs         Render 实现、字体度量
-│   ├── grid/          自定义 Element：inputs / runs / shape / cursor
-│   │                  cache/（有界整形缓存与测试）、paint（一行绘制）、element（元素生命周期）
-│   ├── terminal.rs    终端卡片、鼠标选区、输入法、滚轮
-│   ├── sidebar.rs     会话 tab 条（终端页唯一的常驻条）
-│   ├── workspace.rs / inspector.rs / palette.rs / preview.rs
-│   ├── input.rs / input_handler.rs  输入法预编辑
-│   ├── icons.rs / widgets.rs / close.rs
-│   └── settings/      appearance / colors / fonts / shell / desktop
+│   ├── titlebar.rs    标题条：会话标签、目录、分支
+│   ├── session_rail.rs 左侧会话栏
+│   ├── drawer.rs      右侧抽屉（变更 / 命令 / 栖木 / 代理）
+│   ├── settings_overlay.rs + settings/  设置覆盖层与各页
+│   ├── palette.rs     指令层
+│   ├── grid/          自定义 Element：整形缓存、绘制、光标、选区、image_layer 图片层
+│   ├── terminal.rs / terminal_mouse.rs / scrollbar.rs  终端卡片、鼠标、滚动条
+│   ├── workspace.rs   分屏树与提示条
+│   ├── changes_panel.rs / perch.rs / preview.rs
+│   └── input.rs / input_handler.rs / icons.rs / widgets.rs / close.rs
 ├── theme/             配色、字体偏好与对比度校正
 ├── settings.rs        设置数据
-└── tests/             keys / views / session / preferences / pty
+└── tests/             keys / views* / session / preferences / pty* / compat* 等
 ```
 
 数据流单向：键盘与输入法 → `io::keys` → PTY 写端；PTY 读端 →
@@ -284,13 +282,13 @@ neo-runner run -f .agents/loop.yaml --output json
 - **Wayland 输入法**依赖合成器的 `text-input-v3`。不可用时请切 X11。
 - **全局菜单**只在 X11 验证；Wayland 下不注册全局菜单，用命令面板代替。
 - **OSC 52** 默认只允许程序写剪贴板，禁止读系统剪贴板。
-- **命令语义与通知**未实现。`alacritty_terminal` 0.26 不解析 OSC 133 / 9 / 777，
-  这些序列被静默丢弃，所以 tab 状态点只反映 PTY 生命周期，任务完成时不会亮起，
-  也没有完成提醒。要做需自己解析 PTY 字节流，与现有后端重复一遍解析。
+- **长任务完成通知**未实现。OSC 133 由 Siskin 自己解析（见 `docs/shell-integration.md`），
+  命令记录与失败红点可用；OSC 9 / 777 桌面通知不处理。
 - **窗口模糊**未实现。GPUI 该提交的 Linux 后端只切换 surface 的 alpha 模式，
   不读取背面内容，`Blurred` 与 `Transparent` 行为一致。
 - **deb ABI** 只保证构建机同代发行版可安装。
-- 未实现 sixel 与 kitty graphics protocol。
+- **内嵌图片**：Kitty graphics 只支持直传 `t=d`（`t=f/t/s` 一律拒绝）；iTerm2 仅 PNG；
+  Sixel 暂忽略栅格属性。目标机实测尚未完成。
 
 ## 许可
 

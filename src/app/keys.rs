@@ -14,7 +14,6 @@ use gpui::Keystroke;
 use crate::domain::Action;
 use crate::domain::key::{KeyInput, KeyModes};
 use crate::io::keys;
-use crate::settings::Page;
 
 use super::SiskinApp;
 
@@ -67,9 +66,10 @@ pub(crate) enum Handled {
 
 type KeyStage = fn(&mut SiskinApp, KeyPress<'_>) -> Option<Handled>;
 
-const STAGES: [KeyStage; 8] = [
+const STAGES: [KeyStage; 9] = [
     close_stage,
     rename_stage,
+    prompt_stage,
     color_edit_stage,
     search_stage,
     palette_stage,
@@ -91,6 +91,13 @@ impl SiskinApp {
 fn rename_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
     app.tab_rename.as_ref()?;
     app.rename_key(&press);
+    Some(Handled::Redraw)
+}
+
+/// Prompt Queue 输入框打开时接管全部按键：回车入队，Esc 取消。
+fn prompt_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
+    app.prompt_edit.as_ref()?;
+    app.prompt_key(&press);
     Some(Handled::Redraw)
 }
 
@@ -136,8 +143,11 @@ fn search_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
     Some(Handled::Redraw)
 }
 
+/// 指令层是否打开由 `Surface` 决定；`app.palette` 只存查询词与选中项。
 fn palette_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
-    app.palette.as_ref()?;
+    if !app.palette_open() {
+        return None;
+    }
     match press.key {
         "escape" => app.close_palette(),
         "enter" => app.palette_confirm(),
@@ -159,12 +169,17 @@ fn palette_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
 /// 终端动作统一走 `Ctrl+Shift+*`，避开 shell 与 readline 常用键。
 fn shortcut_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
     let action = match (press.control, press.shift, press.key) {
-        (true, false, "k") => Action::OpenPalette,
+        (true, false, "k") | (true, true, "p") => Action::OpenPalette,
+        (true, true, "o") => Action::OpenSessionLayer,
         (true, false, ",") => Action::OpenSettings,
         (true, false, "1") => Action::OpenTerminal,
-        (true, true, "i") => Action::ToggleInspector,
-        (true, true, "a") => Action::OpenSiskinAgent,
         (true, true, "g") => Action::ToggleGlass,
+        (true, true, "b") => Action::ToggleRail,
+        (true, true, "s") => Action::CapturePerchSelection,
+        (true, true, "e") => Action::ToggleChangesDrawer,
+        (true, true, "h") => Action::ToggleCommandsDrawer,
+        (true, true, "a") => Action::TogglePerchDrawer,
+        (true, true, "i") => Action::ToggleAgentsDrawer,
         (true, true, "t") => Action::CycleThemeMode,
         (true, true, "f") => Action::OpenSearch,
         (true, true, "n") => Action::NewSession,
@@ -188,17 +203,17 @@ fn shortcut_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
     })
 }
 
-/// 设置页拥有自己的方向键；终端不能在这里吞掉用户的浏览操作。
+/// `Esc` 优先级：浮层 → 抽屉 → 终端。抽屉不抢终端焦点，
+/// 所以不能只在 `!terminal_active()` 时拦截，否则抽屉打开时 `Esc` 会漏给 PTY。
 fn settings_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
-    if app.page == Page::Terminal {
+    if press.key != "escape" || press.modified() || press.shift {
         return None;
     }
-    match press.key {
-        "escape" => {
-            Action::OpenTerminal.run(app);
-        }
-        _ => return None,
+    let (surface, consumed) = app.surface.escape();
+    if !consumed {
+        return None;
     }
+    app.set_surface(surface);
     Some(Handled::Redraw)
 }
 
@@ -219,7 +234,7 @@ fn scroll_shortcut(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> 
 }
 
 fn terminal_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
-    if app.page != Page::Terminal {
+    if !app.terminal_active() {
         return None;
     }
     if let Some(handled) = scroll_shortcut(app, press.clone()) {
@@ -245,7 +260,7 @@ fn terminal_stage(app: &mut SiskinApp, press: KeyPress<'_>) -> Option<Handled> {
     // 它们打开时前面的环已经消费了按键，不会走到这里；关闭确认打开时
     // 更是第一环就接管了。面板打开时 Tab 会落到这里，但 ghost 接管
     // 必须以面板关闭为前提，否则补全会抢走面板的按键。
-    if app.palette.is_none()
+    if !app.palette_open()
         && app.search.is_none()
         && let Some(handled) = app.ghost_key(&press)
     {

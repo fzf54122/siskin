@@ -15,7 +15,7 @@ use gpui::{Bounds, Pixels};
 use super::{Boot, SiskinApp};
 use crate::domain::RenderMetrics;
 use crate::io::dbusmenu::MenuState;
-use crate::settings::{Page, SettingsSection};
+use crate::settings::SettingsSection;
 use crate::theme;
 
 impl SiskinApp {
@@ -25,24 +25,16 @@ impl SiskinApp {
     pub(super) fn mechanical(boot: Boot) -> Self {
         Self {
             sessions: boot.sessions, focus: boot.focus, active_pane: 0,
-            pane_focus: std::collections::HashMap::new(),
-            pane_bounds: std::collections::HashMap::new(),
-            pane_area: Self::initial_pane_area(),
-            pane_drag: None,
-            scrollbar_drag: None,
+            pane_focus: std::collections::HashMap::new(), pane_bounds: std::collections::HashMap::new(),
+            pane_area: Self::initial_pane_area(), pane_drag: None, scrollbar_drag: None,
             mono: boot.mono_fonts[0].clone().into(),
             ui: theme::ui_family(&boot.installed).to_string().into(),
             mono_fonts: boot.mono_fonts,
             palette: None,
             palette_recent: Vec::new(),
-            agent_panel: Default::default(), workspace_ui: Default::default(), agent_sidebar_cache: Default::default(),
-            model_config_dialog: None, session_model: None,
-            agent_providers: Default::default(),
-            siskin_agent: Default::default(),
+            surface: Default::default(),
             git_view: Default::default(),
             settings_section: SettingsSection::Appearance,
-            inspector_open: false,
-            page: Page::Terminal,
             settings: boot.settings,
             last_glass_appearance: None,
             system_dark: false,
@@ -61,6 +53,12 @@ impl SiskinApp {
             window_title: None,
             exit_on_child_exit: false,
             status: None,
+            status_until: None,
+            image_cache: Default::default(),
+            agents: Vec::new(), agents_scanned: Instant::now(), prompt_edit: None,
+            agent_ports: std::collections::HashMap::new(),
+            agent_stats: std::collections::HashMap::new(), agent_stats_pending: false, agent_stats_at: None,
+            agent_prs: std::collections::HashMap::new(), agent_prs_pending: false, agent_prs_at: None,
             window_id: 0,
             drag: None,
             event_sender: None,
@@ -75,11 +73,8 @@ impl SiskinApp {
             dirty_since: None,
             restored: Vec::new(),
             search: None,
-            tab_drag: None,
-            tab_click_suppressed: false,
-            tab_rename: None,
-            preferences_path: None,
-            preferences_loaded: false,
+            tab_drag: None, tab_click_suppressed: false, tab_rename: None,
+            preferences_path: None, preferences_loaded: false,
         }
     }
 

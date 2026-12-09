@@ -167,7 +167,7 @@ fn tmux_starts_and_enables_sgr_mouse() {
             socket.clone(),
             "-f".into(),
             conf.to_string_lossy().into_owned(),
-            "new-session".into(),
+            "titlebar-new-session".into(),
             "-s".into(),
             "p4".into(),
         ],

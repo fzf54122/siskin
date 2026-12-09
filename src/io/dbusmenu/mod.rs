@@ -47,7 +47,6 @@ pub(crate) mod ids {
     pub const THEME_MODE: i32 = 21;
     pub const FONT_LARGER: i32 = 22;
     pub const FONT_SMALLER: i32 = 23;
-    pub const TOGGLE_INSPECTOR: i32 = 24;
     pub const SHELL: i32 = 30;
     pub const SHELL_ZSH: i32 = 31;
     pub const SHELL_BASH: i32 = 32;

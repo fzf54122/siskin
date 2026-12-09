@@ -3,11 +3,12 @@
 // @FileName: palette.rs
 // @Software: Siskin
 
-//! 命令面板状态。只保存查询串与选中项，过滤和排序由这里负责，
-//! 执行由 `app/mod.rs` 与 `Action` 负责。
+//! 命令面板状态与指令层操作。查询串、选中项、过滤排序和结果执行
+//! 都在这里；动作本身由 `Action::run` 执行。
 
-use super::actions::PaletteEntry;
+use super::SiskinApp;
 use super::fuzzy::fuzzy_match;
+use super::palette_entries::PaletteEntry;
 use crate::domain::Action;
 
 #[derive(Clone, Debug, Default)]
@@ -56,7 +57,7 @@ impl CommandPalette {
     /// 最近操作加 20 分置前加权，同分保持原顺序。
     pub fn ranked(&self, recent: &[Action]) -> Vec<(usize, i32)> {
         let empty = self.query.trim().is_empty();
-        let mut ranked: Vec<(usize, i32, usize)> = super::actions::PALETTE_ENTRIES
+        let mut ranked: Vec<(usize, i32, usize)> = super::PALETTE_ENTRIES
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
@@ -94,5 +95,200 @@ impl CommandPalette {
         } else {
             self.selected.saturating_sub(1)
         };
+    }
+}
+
+/// 指令层的一条结果。动作模式沿用 `PALETTE_ENTRIES`，其余模式按需生成。
+#[derive(Clone)]
+pub(crate) enum PaletteItem {
+    Action(&'static PaletteEntry),
+    /// 标签下标与显示标题。
+    Session(usize, String),
+    /// 回滚搜索的查询词。
+    Search(String),
+    Settings(crate::settings::SettingsSection),
+}
+
+impl PaletteItem {
+    /// 标题、说明、右侧键位提示。
+    pub fn texts(&self) -> (String, String, String) {
+        match self {
+            Self::Action(entry) => (entry.label.into(), entry.hint.into(), entry.keys.into()),
+            Self::Session(_, title) => (title.clone(), "切换到该会话".into(), "@".into()),
+            Self::Search(query) => (
+                format!("在回滚中搜索「{query}」"),
+                "打开搜索条并填入查询词".into(),
+                "/".into(),
+            ),
+            Self::Settings(section) => (
+                section.title().into(),
+                section.description().into(),
+                ":".into(),
+            ),
+        }
+    }
+}
+
+// ---- 指令层（从 `app/mod.rs` 移入，行为不变） ----
+
+impl SiskinApp {
+    pub(crate) fn open_palette(&mut self) {
+        self.font_picker = None;
+        self.color_edit = None;
+        self.set_surface(
+            self.surface
+                .with_overlay(crate::domain::surface::Overlay::Command(
+                    crate::domain::surface::LayerMode::Actions,
+                )),
+        );
+        self.palette = Some(CommandPalette::default());
+        self.request_focus = true;
+    }
+
+    /// `Ctrl+Shift+O`：打开指令层并预填 `@`，直接进会话模式。
+    pub(crate) fn open_session_layer(&mut self) {
+        self.open_palette();
+        if let Some(palette) = self.palette.as_mut() {
+            palette.type_char('@');
+        }
+        self.sync_layer_mode();
+    }
+
+    pub(crate) fn close_palette(&mut self) {
+        self.palette = None;
+        if matches!(
+            self.surface.overlay(),
+            Some(crate::domain::surface::Overlay::Command(_))
+        ) {
+            self.surface = self.surface.without_overlay();
+        }
+    }
+
+    /// 查询词前缀决定指令层模式（`>` `@` `/` `:`）。
+    fn sync_layer_mode(&mut self) {
+        let Some(palette) = self.palette.as_ref() else {
+            return;
+        };
+        let (mode, _) = crate::domain::surface::LayerMode::from_query(&palette.query);
+        self.surface = self
+            .surface
+            .with_overlay(crate::domain::surface::Overlay::Command(mode));
+    }
+
+    pub(crate) fn palette_open(&self) -> bool {
+        matches!(
+            self.surface.overlay(),
+            Some(crate::domain::surface::Overlay::Command(_))
+        ) && self.palette.is_some()
+    }
+
+    /// 按查询前缀生成结果：`>`/无前缀为动作，`@` 会话，`/` 回滚搜索，`:` 设置分区。
+    pub(crate) fn palette_items(&self) -> Vec<PaletteItem> {
+        use crate::domain::surface::LayerMode;
+        let query = self
+            .palette
+            .as_ref()
+            .map(|palette| palette.query.clone())
+            .unwrap_or_default();
+        let (mode, rest) = LayerMode::from_query(&query);
+        let rest = rest.trim();
+        let hit = |text: &str| rest.is_empty() || fuzzy_match(rest, text).is_some();
+        match mode {
+            LayerMode::Actions => {
+                let palette = CommandPalette {
+                    query: rest.to_string(),
+                    selected: 0,
+                };
+                palette
+                    .ranked(&self.palette_recent)
+                    .into_iter()
+                    .map(|(index, _)| PaletteItem::Action(&super::PALETTE_ENTRIES[index]))
+                    .collect()
+            }
+            LayerMode::Sessions => self
+                .tab_indices()
+                .into_iter()
+                .filter_map(|index| {
+                    let title = self.sessions.get(index)?.display_title();
+                    hit(&title).then_some(PaletteItem::Session(index, title))
+                })
+                .collect(),
+            LayerMode::Scrollback => {
+                if rest.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![PaletteItem::Search(rest.to_string())]
+                }
+            }
+            LayerMode::Settings => crate::settings::SettingsSection::ALL
+                .into_iter()
+                .filter(|section| hit(section.title()))
+                .map(PaletteItem::Settings)
+                .collect(),
+        }
+    }
+
+    pub(crate) fn run_palette_item(&mut self, item: PaletteItem) {
+        match item {
+            PaletteItem::Action(entry) => {
+                self.dispatch(entry.action);
+            }
+            PaletteItem::Session(index, _) => self.select_session(index),
+            PaletteItem::Search(query) => {
+                self.open_search();
+                for ch in query.chars() {
+                    self.search_type(ch);
+                }
+            }
+            PaletteItem::Settings(section) => {
+                self.open_settings();
+                self.select_settings_section(section);
+            }
+        }
+    }
+
+    /// 命令面板的“最近操作”：最多 5 条，最新的在前；打开面板
+    /// 本身不记，避免每次打开都把它顶到第一位。
+    pub(crate) fn record_recent(&mut self, action: Action) {
+        self.palette_recent.retain(|&item| item != action);
+        self.palette_recent.insert(0, action);
+        self.palette_recent.truncate(5);
+    }
+
+    pub(crate) fn palette_type(&mut self, ch: char) {
+        if let Some(palette) = self.palette.as_mut() {
+            palette.type_char(ch);
+        }
+        self.sync_layer_mode();
+    }
+
+    pub(crate) fn palette_backspace(&mut self) {
+        if let Some(palette) = self.palette.as_mut() {
+            palette.backspace();
+        }
+        self.sync_layer_mode();
+    }
+
+    pub(crate) fn palette_move(&mut self, down: bool) {
+        let count = self.palette_items().len();
+        if let Some(palette) = self.palette.as_mut() {
+            palette.move_selection(down, count);
+        }
+    }
+
+    pub(crate) fn palette_confirm(&mut self) {
+        let Some(palette) = self.palette.clone() else {
+            return;
+        };
+        let items = self.palette_items();
+        let Some(item) = items
+            .get(palette.selected.min(items.len().saturating_sub(1)))
+            .cloned()
+        else {
+            self.close_palette();
+            return;
+        };
+        self.close_palette();
+        self.run_palette_item(item);
     }
 }

@@ -12,6 +12,11 @@ impl SiskinApp {
             .as_ref()
             .map(|value| value.query.clone())
             .unwrap_or_default();
+        // 提示符跟随查询前缀切换，让用户看出当前处于哪种指令层模式。
+        let prompt: String = match self.surface.overlay() {
+            Some(crate::domain::surface::Overlay::Command(mode)) => mode.prefix().to_string(),
+            _ => "›".to_string(),
+        };
         div()
             .id("palette")
             .debug_selector(|| "palette".into())
@@ -50,7 +55,7 @@ impl SiskinApp {
                             .p(px(18.))
                             .border_b_1()
                             .border_color(rgb(p.border))
-                            .child(label("›", p.accent).text_size(px(20.)))
+                            .child(label(prompt, p.accent).text_size(px(20.)))
                             .child(
                                 label(
                                     if query.is_empty() {
@@ -71,10 +76,10 @@ impl SiskinApp {
                             .overflow_y_scroll()
                             .p(px(6.))
                             .children(
-                                self.palette_entries()
+                                self.palette_items()
                                     .into_iter()
                                     .enumerate()
-                                    .map(|(index, entry)| self.palette_result(index, entry, p, cx)),
+                                    .map(|(index, item)| self.palette_result(index, item, p, cx)),
                             ),
                     ),
             )
@@ -83,7 +88,7 @@ impl SiskinApp {
     fn palette_result(
         &self,
         index: usize,
-        entry: &'static crate::app::PaletteEntry,
+        item: crate::app::PaletteItem,
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -91,12 +96,15 @@ impl SiskinApp {
             .palette
             .as_ref()
             .is_some_and(|value| value.selected == index);
-        let ranges = self
-            .palette
-            .as_ref()
-            .map(|value| value.label_ranges(entry))
-            .unwrap_or_default();
-        let action = entry.action;
+        let ranges = match &item {
+            crate::app::PaletteItem::Action(entry) => self
+                .palette
+                .as_ref()
+                .map(|value| value.label_ranges(entry))
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let (title, hint, keys) = item.texts();
         div()
             .id(("palette-entry", index))
             .debug_selector(move || format!("palette-{index}"))
@@ -110,14 +118,14 @@ impl SiskinApp {
             .hover(|style| style.bg(rgb(p.sidebar)))
             .on_click(cx.listener(move |app, _, _, cx| {
                 app.close_palette();
-                app.dispatch(action);
+                app.run_palette_item(item.clone());
                 cx.notify();
             }))
             .child(
                 div()
-                    .child(highlight_label(entry.label, &ranges, p))
-                    .child(detail(entry.hint, p).mt(px(4.))),
+                    .child(highlight_label(&title, &ranges, p))
+                    .child(detail(hint, p).mt(px(4.))),
             )
-            .child(detail(entry.keys, p))
+            .child(detail(keys, p))
     }
 }

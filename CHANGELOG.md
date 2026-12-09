@@ -7,33 +7,38 @@
 
 # 变更记录
 
-## 未发布
+## 0.3.0 — <发布日期>
 
-### 新增（Agent CLI 识别：任务页徽章，plan.md P2 最小闭环第一块）
+### 新增（主题）
 
-- 会话里跑着认识的 Agent CLI 时，Agent 侧栏「任务」页该条目标题行右侧
-  亮一个 CLI 名徽章（如 `claude`），与「失败」徽章并列。徽章只说明
-  「这个会话里有这个 CLI 在跑」，不替代、不混淆 OSC 133 的 shell 命令
-  状态——plan.md §6 要求两者分开存储与呈现，这里徽章走 CLI 名、
-  命令状态走 OSC 133 记录。
-- 识别走 `io/procs.rs::agent_cli_names`：从会话 PTY 子进程 pid 出发，
-  读 `/proc` 全表建 ppid 树，BFS 收集子孙进程，逐个读 `cmdline` 的
-  argv[0]，basename 匹配名单（claude / codex / opencode / gemini /
-  qwen / aider / goose / crush / cursor-agent / copilot / continue /
-  plandex / amp / droid，带 `-版本` 后缀的名字也认）。
-- 探测节流与条目重算分离（1s vs 250ms）：`/proc` 全表遍历不跟帧率
-  同频；开合 / 切 tab 这类主动刷新不受节流限制。
-- 边界：argv[0] 只精确匹配名单，`npx claude`、`node .../claude` 会漏报，
-  但 `ls claude`、`cd claude` 不会误报成「Agent 在跑」——宁可漏不误报，
-  状态必须真实。没认出的会话没有徽章，不显示猜测文案。
-- 只读 `/proc`，不杀进程、不发信号；进程表按快照处理，坏行跳过。
-- 代码落点：探测在 `src/io/procs.rs`（含真实进程单测），条目字段
-  `AgentEntry::agent` 与节流常量在 `domain/agent_sidebar.rs`，扫描编排
-  在 `app/agent_sidebar.rs::refresh_agent_sidebar`，徽章渲染在
-  `ui/agent_sidebar.rs`；契约已并入 `docs/agent-sidebar.md`。
-- 测试：`exec -a claude sleep` 的真实进程识别与不误报 stat 解析、
-  `tests/agent_sidebar.rs` 的真实 PTY 端到端（条目带 agent、普通会话
-  不误标）与徽章渲染（命中出 / 未命中不出），共 6 例；全量 372 例通过。
+- 新增 VS Code Dark / VS Code Light 两套预设，参照 VS Code Dark Modern / Light Modern；
+  强调色与 tint 按 WCAG 4.5:1 校准，来源与偏差见 `docs/themes.md`。
+
+### 变更（v2 外壳，docs/design/rebuild-v2.md）
+
+- 界面收敛为标题条 + 左侧会话栏 + 终端，右侧按需出现一个抽屉；
+  `Esc` 依次关闭浮层、抽屉，最后交给终端。
+- 移除旧 Agent 侧栏、助手页、检查器与模型 / 提供方设置。
+- 指令层：`Ctrl+Shift+P`（保留 `Ctrl+K`），`Ctrl+Shift+O` 直接进 `@` 会话模式。
+- 抽屉：`Ctrl+Shift+E` 变更、`Ctrl+Shift+H` 命令、`Ctrl+Shift+A` 栖木；
+  `Ctrl+Shift+S` 把选区收进栖木。
+- `Ctrl+Shift+B` 收起 / 展开会话栏，偏好落盘。
+- 提示移到右下角，3 秒后自动消失；新提示重新计时。
+- 设置「通用」页新增标签位置：顶部 / 仅左栏。
+- 后台会话有新输出时状态点显示强调色（未读），切过去即清除；
+  非 0 退出码显示红点。
+- 内嵌图片（Kitty graphics，`APC _G` 直传 `t=d`）：PNG / RGB / RGBA，
+  锚定到光标所在 cell、随回滚滚动；单图 ≤ 4096×4096，单会话 ≤ 256MB，
+  超限丢弃最旧的。查询（`a=q`）回应、清屏释放暂未实现。
+- 内嵌图片（iTerm2，`OSC 1337;File=inline=1`）：仅 PNG，`width/height` 纯数字按格子数，
+  其余按像素自动占格；负载 ≤ 16MB，与 Kitty 共用存储与绘制。
+- 内嵌图片（Sixel，`DCS q`）：支持 RGB 定义色、选色、重复、换行，默认 VT340 16 色；
+  支持 HLS 定义色；栅格属性暂忽略，未画像素透明；单边 ≤ 4096 像素。
+- Kitty 查询（`a=q`）回应 `OK`，遵守 `q≥1` 静默；内嵌图片解析失败记日志。
+- 代理抽屉（`Ctrl+Shift+I`）：从会话进程树认出正在跑的 Agent CLI，每会话一张卡片（名称、会话、目录、`git diff --numstat HEAD` 的文件数与增删行，未跟踪文件不计）；未检测到时不可打开。
+- 代理卡片 PR 行：`gh pr view --json`，60 秒限频；未安装 / 未登录 / 无 PR 时不显示。
+- Prompt Queue：代理抽屉「加入队列」输入框，按序写入代理会话 PTY；以 OSC 133 `D` 或「发出后有输出且静默 3 秒」判断上一条结束。
+- 代理卡片预览行：只读 `/proc/net/tcp{,6}` 与进程 fd，列出代理会话进程树监听的 localhost 端口；无端口时不显示；「打开预览」按钮用 `xdg-open` 打开首个端口。
 
 ### 新增（Git 变更页接入只读状态与 diff，plan.md P5 第一块）
 
@@ -67,7 +72,7 @@
 ### 新增（AI 终端 UI 重设计，桌面效果待大王在 Linux 桌面上确认）
 
 - 磨砂玻璃（见 `docs/glass.md`，桌面效果待大王在 Linux 桌面上确认）：
-  命令面板、搜索条、Agent 侧栏、检查器、设置导航栏与弹窗用半透明底
+  命令面板、搜索条、抽屉、设置导航栏与弹窗用半透明底
   + 细边框 + 分层透度做玻璃感，终端主区保持实底。先核实过 GPUI 与
   pulse-ui 源码：GPUI 没有逐元素 backdrop blur，只有窗口级
   `WindowBackgroundAppearance::Blurred`，Wayland 下走 KDE 的
@@ -107,18 +112,8 @@
 - 命令面板升级（Ctrl+K）：模糊搜索（子序列匹配、命中字符强调色加粗
   高亮），覆盖除打开面板自身外的全部 `Action`（补了退出、回到终端、
   放大/缩小字号分开、向上/向下翻页、滚到最旧输出、四个默认 Shell
-  条目、Agent 侧栏，共 37 条）；空查询时最近 5 条操作排在最前，有查询时最近操作
+  条目）；空查询时最近 5 条操作排在最前，有查询时最近操作
   加权置前。模糊打分、排序、动作全覆盖均有单测。
-- Agent 侧栏（`Ctrl+Shift+A` 或 tab 栏列表按钮，默认收起）：每个会话 /
-  pane 一条，显示当前命令（OSC 133 `C` 到达时从网格读入的文本）、
-  状态（运行中 / 完成 / 失败 / 空闲）、耗时与退出码；失败条目带红色
-  「失败」徽章，收起时 tab 栏按钮右上角给红点；点条目切到该会话所在
-  标签并聚焦对应 pane。无标记的 shell 回退到「空闲」，不猜它在跑什么。
-  只呈现已有会话的状态，不做 agent 运行时、不做文件侧栏、不做实时预览。
-  条目 250ms 节流重算，会话新建 / 退出时同步更新；见
-  `docs/agent-sidebar.md`。状态推导、耗时格式、开合、点击聚焦、
-  失败徽章均有单测；GUI 层面云端 VM 无显示器/Vulkan，桌面效果待大王
-  在 Linux 桌面上确认。
 - 行内自动补全（ghost text）：输入时按本会话已执行命令联想，
   完整命令的剩余后缀以弱化色画在光标之后，只画、不写进 PTY；
   `Tab` 接受整条，`→` 接受一个词，`Esc` 取消；换行、新输出、

@@ -104,6 +104,33 @@ impl Element for TerminalGrid {
             gpui::ElementInputHandler::new(bounds, self.view.clone()),
             cx,
         );
+        // 内嵌图片：文字之上、光标之下；原点与文字同带亚行偏移。
+        // 行号可为负（上半截已滚出），按行列直接乘 cell 尺寸。
+        let image_origin = bounds.origin
+            + point(
+                px(self.metrics.padding),
+                px(self.metrics.padding + self.offset_y),
+            );
+        for (rect, image) in &self.images {
+            let at = image_origin
+                + point(
+                    px(rect.column as f32 * self.metrics.cell_width),
+                    px(rect.row as f32 * self.metrics.row_height),
+                );
+            let extent = gpui::size(
+                px(rect.columns as f32 * self.metrics.cell_width),
+                px(rect.rows as f32 * self.metrics.row_height),
+            );
+            // 绘制失败（如图集满）只跳过这张图。
+            let _ = window.paint_image(
+                bounds,
+                Bounds::new(at, extent),
+                gpui::Corners::default(),
+                image.clone(),
+                0,
+                false,
+            );
+        }
         // 滚进历史时光标不在可视区内：`frame.cursor.visible` 为假，
         // 不画底行那个被 clamp 出来的幻影光标。回到底部即恢复。
         if self.frame.cursor.visible {

@@ -53,6 +53,22 @@ impl SiskinApp {
             )
     }
 
+    /// 标签位置按钮：当前项用选区底色高亮，点击即切换并落盘。
+    pub(super) fn tab_position_choice(
+        &self,
+        id: &'static str,
+        position: crate::settings::TabPosition,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        action(id, position.name(), p, cx, move |app| {
+            app.set_tab_position(position)
+        })
+        .when(self.settings.tab_position == position, |view| {
+            view.bg(rgb(p.tint))
+        })
+    }
+
     /// 玻璃开关按钮：显示当前状态，点击即切换并落盘。
     fn glass_toggle_control(&self, p: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
         let enabled = self.settings.glass;

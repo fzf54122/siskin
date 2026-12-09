@@ -115,7 +115,7 @@ impl SiskinApp {
             && let Err(error) =
                 crate::io::links::open(&crate::io::links::Target::File(directory.to_path_buf()))
         {
-            self.status = Some(error);
+            self.set_status(error);
         }
     }
 

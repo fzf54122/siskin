@@ -111,10 +111,97 @@ fn agent_name(pid: i32) -> Option<String> {
         .map(|cli| (*cli).to_string())
 }
 
+/// 每个根进程树下处于 LISTEN 的 TCP 端口，返回 `(根 pid, 端口)`，无端口的根不返回。
+/// 只读 `/proc/net/tcp{,6}` 与 `/proc/<pid>/fd`；读不到的进程跳过。
+pub(crate) fn listening_ports(roots: &[i32]) -> Vec<(i32, Vec<u16>)> {
+    if roots.is_empty() {
+        return Vec::new();
+    }
+    let mut listen: HashMap<u64, u16> = HashMap::new();
+    for path in ["/proc/net/tcp", "/proc/net/tcp6"] {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            for (port, inode) in parse_listen(&text) {
+                listen.insert(inode, port);
+            }
+        }
+    }
+    if listen.is_empty() {
+        return Vec::new();
+    }
+    let children = child_map();
+    roots
+        .iter()
+        .map(|&root| {
+            let mut ports: Vec<u16> = Vec::new();
+            let mut queue = vec![root];
+            let mut seen: Vec<i32> = Vec::new();
+            while let Some(pid) = queue.pop() {
+                if pid < 1 || seen.contains(&pid) {
+                    continue;
+                }
+                seen.push(pid);
+                for inode in socket_inodes(pid) {
+                    if let Some(&port) = listen.get(&inode)
+                        && !ports.contains(&port)
+                    {
+                        ports.push(port);
+                    }
+                }
+                if let Some(kids) = children.get(&pid) {
+                    queue.extend(kids.iter().copied());
+                }
+            }
+            ports.sort_unstable();
+            (root, ports)
+        })
+        .filter(|(_, ports)| !ports.is_empty())
+        .collect()
+}
+
+fn socket_inodes(pid: i32) -> Vec<u64> {
+    let Ok(entries) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let target = std::fs::read_link(entry.path()).ok()?;
+            let text = target.to_string_lossy();
+            text.strip_prefix("socket:[")?
+                .strip_suffix(']')?
+                .parse()
+                .ok()
+        })
+        .collect()
+}
+
+/// 解析 `/proc/net/tcp{,6}`：只取 `st == 0A`（LISTEN），返回 `(端口, inode)`。
+fn parse_listen(text: &str) -> Vec<(u16, u64)> {
+    text.lines()
+        .skip(1)
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.get(3) != Some(&"0A") {
+                return None;
+            }
+            let port = u16::from_str_radix(fields.get(1)?.rsplit_once(':')?.1, 16).ok()?;
+            let inode = fields.get(9)?.parse().ok()?;
+            Some((port, inode))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn parses_listening_sockets_only() {
+        let text = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4242 1 0\n   1: 0100007F:9C40 0100007F:1435 01 00000000:00000000 00:00000000 00000000  1000        0 4343 1 0\n   2: 00000000000000000000000001000000:0019 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 34956 1 0\n";
+        assert_eq!(parse_listen(text), vec![(5173, 4242), (25, 34956)]);
+        assert!(parse_listen("").is_empty());
+    }
 
     /// 本机 Linux 环境的最小闭环：`bash -c 'exec -a claude sleep 2'`
     /// 把 pid 原样替换成 argv[0]=claude 的 sleep，ppid 就是测试进程。

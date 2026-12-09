@@ -14,7 +14,9 @@ mod tests;
 pub use colors::ACCENTS;
 pub use colors::{CustomTheme, ThemeColor};
 pub use fonts::{mono_fonts, ui_family};
-pub use palettes::{CATPPUCCIN_MOCHA, DUSK, GRAPHITE, MOSS, PAPER, TOKYO_NIGHT};
+pub use palettes::{
+    CATPPUCCIN_MOCHA, DUSK, GRAPHITE, MOSS, PAPER, TOKYO_NIGHT, VSCODE_DARK, VSCODE_LIGHT,
+};
 
 use colors::{ensure_contrast, mix};
 
@@ -31,6 +33,8 @@ pub enum ThemeId {
     Dusk,
     CatppuccinMocha,
     TokyoNight,
+    VsCodeDark,
+    VsCodeLight,
     Custom,
 }
 
@@ -38,13 +42,15 @@ pub enum ThemeId {
 // 保留完整列表避免新增主题时再回来补枚举。
 #[allow(dead_code)]
 impl ThemeId {
-    pub const PRESETS: [ThemeId; 6] = [
+    pub const PRESETS: [ThemeId; 8] = [
         ThemeId::Paper,
         ThemeId::Graphite,
         ThemeId::Moss,
         ThemeId::Dusk,
         ThemeId::CatppuccinMocha,
         ThemeId::TokyoNight,
+        ThemeId::VsCodeDark,
+        ThemeId::VsCodeLight,
     ];
 
     pub fn name(self) -> &'static str {
@@ -55,6 +61,8 @@ impl ThemeId {
             ThemeId::Dusk => "Dusk",
             ThemeId::CatppuccinMocha => "Catppuccin Mocha",
             ThemeId::TokyoNight => "Tokyo Night",
+            ThemeId::VsCodeDark => "VS Code Dark",
+            ThemeId::VsCodeLight => "VS Code Light",
             ThemeId::Custom => "自定义",
         }
     }
@@ -67,6 +75,8 @@ impl ThemeId {
             ThemeId::Dusk => "靛蓝夜色",
             ThemeId::CatppuccinMocha => "粉彩摩卡",
             ThemeId::TokyoNight => "东京夜蓝",
+            ThemeId::VsCodeDark => "VS Code 深色现代",
+            ThemeId::VsCodeLight => "VS Code 浅色现代",
             ThemeId::Custom => "自选底色与强调色",
         }
     }
@@ -74,7 +84,11 @@ impl ThemeId {
     pub fn is_dark(self) -> bool {
         matches!(
             self,
-            ThemeId::Graphite | ThemeId::Dusk | ThemeId::CatppuccinMocha | ThemeId::TokyoNight
+            ThemeId::Graphite
+                | ThemeId::Dusk
+                | ThemeId::CatppuccinMocha
+                | ThemeId::TokyoNight
+                | ThemeId::VsCodeDark
         )
     }
 }
@@ -172,6 +186,8 @@ impl Palette {
             ThemeId::Dusk => DUSK,
             ThemeId::CatppuccinMocha => CATPPUCCIN_MOCHA,
             ThemeId::TokyoNight => TOKYO_NIGHT,
+            ThemeId::VsCodeDark => VSCODE_DARK,
+            ThemeId::VsCodeLight => VSCODE_LIGHT,
             ThemeId::Custom => Self::custom(CustomTheme::default()),
         }
     }

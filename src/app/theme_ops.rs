@@ -61,7 +61,6 @@ impl SiskinApp {
             }
         };
         self.font_picker = None;
-        self.model_config_dialog = None;
         let color = match target {
             ColorTarget::Accent => current.accent,
             ColorTarget::Background => current.terminal,

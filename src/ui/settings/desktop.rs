@@ -12,6 +12,28 @@ impl SiskinApp {
             .flex_col()
             .gap(px(24.))
             .child(
+                group().child(group_heading("标签", "", p)).child(form_row(
+                    "标签位置",
+                    "顶部：标题条横排标签，同时保留会话栏；仅左栏：标签只在会话栏里。",
+                    div()
+                        .flex()
+                        .gap(px(6.))
+                        .child(self.tab_position_choice(
+                            "tab-position-top",
+                            crate::settings::TabPosition::Top,
+                            p,
+                            cx,
+                        ))
+                        .child(self.tab_position_choice(
+                            "tab-position-rail",
+                            crate::settings::TabPosition::RailOnly,
+                            p,
+                            cx,
+                        )),
+                    p,
+                )),
+            )
+            .child(
                 group()
                     .child(group_heading(
                         "桌面全局菜单",

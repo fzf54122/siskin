@@ -97,3 +97,11 @@ Mocha、Tokyo Night（上游色板移植）。命令面板（Ctrl+K）里搜「�
   只有前景、背景、光标三色取自当前预设。
 - 自定义主题（自选底色与强调色）仍走 `ensure_contrast` 校正，
   不会被不可读的组合设废；与预设无关。
+
+## VS Code Dark / VS Code Light
+
+色值参照 VS Code 公开的 Dark Modern / Light Modern 默认主题（不是 2026 版的确切值；拿到官方主题 JSON 后以它为准）。
+与官方不同的地方：
+
+- Dark：强调色用链接蓝 `#4daafc`，因为官方的 `#0078d4` 在 `#181818` 上只有约 3.7:1；`tint` 压深到 `#1a3a5c`，保证强调色在它上面 ≥ 4.5:1。`accent_soft` 仍是官方选区色 `#264f78`。
+- Light：强调蓝 `#005fb8` 是官方值；状态色按 4.5:1 校准过。

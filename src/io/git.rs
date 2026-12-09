@@ -41,6 +41,11 @@ pub(crate) fn diff(dir: &Path, path: &str, staged: bool) -> Result<GitOutput, St
     run(dir, &args)
 }
 
+/// 工作区 + 暂存区相对 HEAD 的增删行统计；未跟踪文件不计入。
+pub(crate) fn numstat(dir: &Path) -> Result<GitOutput, String> {
+    run(dir, &["diff", "--no-color", "--numstat", "HEAD"])
+}
+
 fn run(dir: &Path, args: &[&str]) -> Result<GitOutput, String> {
     let mut child = spawn(dir, args)?;
     let text = read_capped(&mut child)?;

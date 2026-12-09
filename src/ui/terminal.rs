@@ -284,7 +284,7 @@ impl SiskinApp {
         };
         let sub = session.sub_pixel_offset(self.row_height());
         let focused = session_id == self.active_pane
-            && self.page == Page::Terminal
+            && self.terminal_active()
             && self.palette.is_none()
             && self.search.is_none()
             && self.close_request.is_none();
@@ -330,6 +330,7 @@ impl SiskinApp {
                     highlights,
                     current_match,
                     ghost,
+                    images: self.grid_images(session),
                     cursor: p.accent,
                     link: p.path,
                     focused,
