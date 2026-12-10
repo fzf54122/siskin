@@ -5,6 +5,7 @@
 
 //! 系统边界。可以依赖 `serde`、`zbus`、`alacritty_terminal`，不能依赖 `gpui`。
 
+pub(crate) mod ai;
 pub(crate) mod ansi;
 pub(crate) mod dbusmenu;
 pub(crate) mod gh;
