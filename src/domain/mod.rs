@@ -6,6 +6,7 @@
 //! 纯数据与规则。这一层不能依赖 `gpui`、`zbus`，也不依赖上层模块。
 
 pub(crate) mod action;
+pub(crate) mod ai;
 pub(crate) mod attention;
 pub(crate) mod ghost;
 pub(crate) mod git_changes;
