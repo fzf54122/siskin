@@ -10,5 +10,6 @@
 #![allow(dead_code)]
 
 pub(crate) mod command;
+pub(crate) mod danger;
 pub(crate) mod prompt;
 pub(crate) mod redact;
