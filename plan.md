@@ -1,90 +1,97 @@
-# Siskin 0.3.0 收尾与 0.4.0 规划
+<!--
+@Time    : 2026/12/10 17:40
+@Author  : fzf
+@FileName: plan.md
+@Software: Siskin
+-->
 
-更新日期：2026-12-09。依据：[v2 重建方案](docs/design/rebuild-v2.md) 第 8 节与当前代码。
-**v2 第 1–6 步全部落地、验证并通过目标机验收后才发 0.3.0；发布动作由用户确认。**
+# Siskin 0.4.0 计划：内置 AI 终端
 
-## 版本拆分（2026-12-09 确认）
+更新日期：2026-12-10。取代「0.3.0 发布计划」：用户决定不把普通终端单独发版，等 AI 成为特色后再发。0.3.0 不单独发布，CHANGELOG 中 0.3.0 一节并入 0.4.0。
+**tag、push、GitHub Release 发布、仓库 Settings 修改都由用户确认或手动执行。**
 
-- **0.3.0**：v2 第 1–6 步——Surface 状态机、标题条 + 会话栏、指令层、抽屉、设置覆盖层 / 提示 / 未读点、内嵌图片（Kitty、iTerm2、Sixel）。
-- **0.4.0**：v2 第 7–8 步——代理工作区、长任务通知、recipes。
+## 定位
 
-## 当前基线（2026-12-09）
+「一个安静、专注、懂你命令行的 Linux 终端」。AI 是终端的一部分：帮你写命令、读报错、看输出，但**不替你执行任何东西**。
 
-- 版本号已升到 0.3.0（`Cargo.toml`、`Cargo.lock`、README 安装命令、`docs/compat-matrix.md`）。
-- 已删除过时文档 `docs/agent-sidebar.md`、`docs/design/native-state-matrix.md`。
-- `make check` 全绿：375 例通过，结构门禁 0 项（原「三个结构门禁失败」已修复）。
-- 已落地：`domain/surface.rs`（6 个单测）、`ui/{titlebar,session_rail,drawer,settings_overlay}.rs`；指令层四种模式（`>` `@` `/` `:`）在 `app/palette.rs`；抽屉三页（变更 / 命令 / 栖木）已接线。
-- 已落地：提示（`status_banner`，3 秒）、未读点与失败红点（标题条与会话栏）、Kitty / iTerm2 / Sixel 内嵌图片，另有提前落地的代理抽屉（`Ctrl+Shift+I`）。
+## 前提（2026-12-10 确认，不同意直接改）
 
-## 快捷键决定（2026-12-09）
+1. **模型接入**：只接 OpenAI 兼容接口（`/v1/chat/completions`，流式 SSE）。一套配置（base_url、model、key）覆盖 OpenAI、DeepSeek、通义、本地 Ollama。
+2. **API Key**：优先读环境变量 `SISKIN_AI_API_KEY`；其次读 D-Bus Secret Service（复用已有 `zbus`，不加 keyring crate）。**不明文写入 `preferences.json`**。Secret Service 不可用时只支持环境变量，界面写明原因。
+3. **首发三个功能**：A 自然语言转命令；B 解释失败命令；C 选中输出问 AI。
+4. **安全底线**：
+   - AI 生成的命令只填进输入行，绝不自动加回车、不自动执行。
+   - 每次发送前展示将发送的全文预览；默认同一会话内首次发送需用户确认，之后只显示预览。新会话或打码规则变更后重新确认。
+   - 发送前自动打码常见密钥格式（`sk-…`、`ghp_…`、`AKIA…`、`-----BEGIN … PRIVATE KEY-----`、`password=…` 等）。
+   - 终端输出和模型回复都按不可信输入处理：回复只渲染成文本，不解析其中的控制序列。
+   - 全局开关：AI 默认**关闭**，没配置时所有 AI 入口都不出现（沿用「不展示假功能」原则）。
+5. **不做**：多轮 Agent、自动执行、工具调用、云同步、内置付费服务、遥测。
+6. 构建 / 验收机、支持范围、Pages、crates.io 等前提同旧计划：本机 Deepin 20.9 / X11 / glibc 2.28 构建，`publish = false`。
 
-分屏键不动（`Ctrl+Shift+D/R/J/K/Q`）。抽屉实际绑定（以代码为准，2026-12-09 核对）：变更 `Ctrl+Shift+E`、命令 `Ctrl+Shift+H`、栖木 `Ctrl+Shift+A`、代理 `Ctrl+Shift+I`；`Ctrl+Shift+S` 只把选区存入栖木，不开合抽屉。与最初决定（栖木走 `S`）不同，待用户确认是否改回。指令层 `Ctrl+Shift+P`（保留 `Ctrl+K`），`Ctrl+Shift+O` 直接进 `@`。
+## A0 基础设施
 
-## 0.3.0 执行顺序（每步 `make check` 全绿并补对应测试）
+- [ ] **HTTP 客户端**：新增一个阻塞 HTTP 客户端，在后台线程运行，经 `async-channel` 回传分片。候选 `ureq`（rustls，体积小），对比后再定；记录新增依赖数与 release 体积变化。不引入第二个 async 运行时。
+- [ ] **`io/ai/`**：`client.rs`（请求、SSE 解析、超时 30s、可取消）、`secret.rs`（环境变量 → Secret Service）。错误分类：未配置 / 鉴权失败 / 网络 / 限流 / 超时 / 响应格式错，界面只显示中文摘要。
+- [ ] **`domain/ai/`**（纯逻辑，不碰网络）：`prompt.rs`（三种功能的提示词拼装，输入长度上限 8 KiB，超出截尾并注明）、`redact.rs`（打码）、`command.rs`（从回复中提取单条命令：去掉代码围栏，拒绝多行或含控制字符的结果）。
+- [ ] **偏好**：`Preferences` 加 `ai: AiPrefs { enabled, base_url, model, confirm_mode }`，`#[serde(default)]`，不升版本号；`apply` 里校验 base_url 必须是 http(s)。
+- [ ] **设置**：`SettingsSection` 新增 `Ai`（「AI」，描述「模型接入与隐私。」），放在 `Terminal` 之后；提供「测试连接」按钮。
+- [ ] `CommandSpan::failed()` 去掉 `#[cfg(test)]`，转为正式代码。
 
-### 1. 清理遗留入口与快捷键
+验收：`domain/ai` 单测覆盖打码（每种格式正反例）、命令提取（围栏、多行、控制字符）、截断；`client` 用本地假服务器测 SSE 分片、超时、取消；未配置时界面上没有任何 AI 入口。
 
-- [x] 删除 `Action::ToggleInspector`：快捷键 `Ctrl+Shift+I`、命令面板条目、D-Bus 全局菜单 `TOGGLE_INSPECTOR`、`tests/palette.rs` 引用。
-- [x] `Action::OpenSiskinAgent` 改名 `OpenPerch`；释放 `Ctrl+Shift+A`。
-- [x] 按上面的决定绑定抽屉键与 `Ctrl+Shift+P/O`，补按键单测。
+## A1 自然语言转命令（`?` 模式）
 
-### 2. 焦点归还端到端用例
+- [ ] `LayerMode` 新增 `Ask`，前缀 `?`。输入「找出大于 100M 的文件」→ 流式显示候选命令和一句说明。
+- [ ] 上下文：当前 shell 类型、工作目录（只发路径名，不发目录内容）、OS 名称。
+- [ ] `Enter` 把命令填进当前会话输入行（不带回车）；`Esc` 取消请求。
+- [ ] 危险命令提示：`rm -rf`、`dd`、`mkfs`、`> /dev/sd*`、`chmod -R 777`、`curl … | sh` 等标红并加说明，仍然只填入、不执行。
 
-- [x] 视图测试：指令层 / 设置 / 抽屉经 `Esc`、指令层与设置经点遮罩关闭后，焦点回到视图根且浮层不再吞字符键。测试环境不派生 PTY，「进 PTY」以焦点与浮层状态代证；抽屉无遮罩，不测点击。
+验收：填入后 shell 里只出现命令文本、没有执行；断网 / 未配置 / 超时三种情况都有明确提示；中文输入法在 `?` 模式下正常。
 
-### 3. 提示与未读点
+## A2 解释失败命令
 
-- [x] 提示：沿用 `ui/workspace.rs::status_banner`（未另建 `toast.rs`），右下角 3 秒，同时最多一条，新的替换旧的并重新计时。
-- [x] 未读点：非当前会话有新输出时标题条标签与会话栏亮强调色小点，切过去清除；OSC 133 失败命令显示红点。标题条此前只在会话失败时画点，已补，并加视图测试。
-- [x] 状态逻辑放 domain 层单测：抽到 `domain/attention.rs`（`Attention` + `AttentionDot`，7 个单测），`Session` 两个布尔改为 `attention` 字段；视图测试已同步。
+- [ ] 依赖 OSC 133：`last_span()` 退出码非 0 时，提示行末尾出现「解释」入口（默认快捷键 `Ctrl+Shift+X`，指令层同样可调用）。没装 shell 集成时不出现。
+- [ ] 绑定 `Ctrl+Shift+X` 时同步修改 `src/tests/keys.rs` 中以 `ctrl-shift-x` 作为「未绑定键」示例的断言，换成其他空闲组合。
+- [ ] 发送内容：命令文本、退出码、输出尾部（最多 200 行 / 8 KiB）。
+- [ ] 结果放在右侧抽屉新页「AI」：原因 + 修复建议；建议中的命令可「填入输入行」。
 
-### 4. 内嵌图片
+验收：`false`、`ls /nope`、编译错误三种场景各跑一遍；发送预览与实际请求体一致（测试里比对）。
 
-- [x] Kitty：解析层接入 PTY 读线程，图片锚定到 cell，后台解码，GPUI 纹理绘制在网格之上、光标之下。
-- [x] 限额与安全按方案 §9：单图 ≤ 4096×4096、单会话 ≤ 256MB 丢最旧；`t=f` 仅本机普通文件。（实现更严：`t=f/t/s` 一律拒绝，返回 `UnsupportedMedium`）
-- [x] iTerm2 `OSC 1337;File=`，再做 Sixel `DCS q`。每个协议配解析单测与渲染视图测试。
+## A3 选中输出问 AI
 
-### 5. 文档
+- [ ] 选中文本后右键菜单 / 快捷键「问 AI」，打开抽屉 AI 页，选中内容作为引用，用户补一句问题后发送。
+- [ ] 单轮问答；每次提问都带上引用，不保留历史上下文。
+- [ ] 用量 / token 提示：每次请求后在抽屉 AI 页显示本次及本会话累计 token（仅本地统计，不上传）。
 
-- [x] 按真实代码重写 `CHANGELOG.md` 为 `## 0.3.0 — <发布日期>`：新增 v2 外壳、指令层、抽屉、设置覆盖层、提示、未读点、内嵌图片；移除旧 Agent 侧栏 / 助手页 / 检查器 / 模型配置；保留仍有效的修复条目。
-- [x] README：重写「这是什么」、快捷键表、目录树（去掉 `sidebar.rs`、`inspector.rs`）。
-- [x] `rebuild-v2.md` 与实现保持一致。
+验收：选中含密钥的文本时预览里已打码；超长选中被截断并提示。
 
-### 6. 集中验证
+## A4 ghost text 接入 AI（可选，排在最后）
 
-```bash
-python3 scripts/check_structure.py --max-lines 400 --max-fn-lines 60
-cargo fmt --all --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --all-targets --locked
-cargo build --release --locked
-git diff --check
-```
+- [ ] 本地历史没有命中时，停顿 600ms 后请求 AI 补全，默认关闭。每次按键都取消上一个请求；只补全当前这一行。
+- 风险：延迟和费用不可控，体验不达标就推迟到 0.4.x。
 
-逐条记录结果；代码变了不沿用旧结论。
+## R0 发布前阻塞项（任一未完成不打 tag）
 
-2026-12-09 结果：结构门禁违规 0 项（此前修掉 5 个超长函数，并拆分 `session.rs` → `sessions.rs`、`pty_read.rs` → `pty_read/parse.rs`、`terminal.rs` → `grid_images.rs`、`actions.rs` → `palette_entries.rs`；缩进告警 77 项不拦截）；fmt 通过；clippy 无告警；test 431 通过 0 失败；release 构建成功；`git diff --check` 干净。
+- [ ] A0–A3 全部验收通过。
+- [ ] 原 0.3.0 阻塞项照旧：本机按 [发版手动清单](docs/manual-checklist.md) 验收 deb（中文输入法、多行粘贴、`vim` / `tmux`、缩放、异常退出恢复、旧配置加载、内嵌图片）。手动清单补充 AI 部分：未配置、配置错误、断网各跑一遍；Ollama 等本地模型只验证端点兼容（0.4 仅手动验证，不单独适配）。
+- [ ] 隐私说明：README 加「AI 与隐私」一节，写明发送什么、发到哪、怎么关；默认关闭。
+- [ ] 截图包含 `?` 模式、失败解释、设置 AI 页。
+- [ ] 栖木快捷键（`Ctrl+Shift+A` 或 `Ctrl+Shift+S`）定下来，并确认与新增 AI 快捷键不冲突。
+- [ ] CHANGELOG：0.3.0 一节并入 `## 0.4.0 — <发布日期>`。
+- [ ] 在发版 commit 上跑门禁：`make check`、`cargo build --release --locked`、`git diff --check`；新增依赖跑 `cargo audit`。
 
-### 7. 打包与目标机验收
+## R1–R4 发布流程（沿用旧计划，版本号改为 0.4.0）
 
-- [x] `python3 scripts/build_deb.py --skip-build`，记录产物 `siskin_0.3.0_amd64.deb`、大小与架构。（2026-12-09：`target/debian/siskin_0.3.0_amd64.deb`，8,681,608 字节，Package siskin / Version 0.3.0 / Architecture amd64）
-- [ ] 在可回滚的 Deepin 20.9 / X11 上按 [发版手动清单](docs/manual-checklist.md) 验收安装、启动、卸载；重点：中文输入法、多行粘贴不误执行、`vim` / `tmux` 按键、缩放后网格、异常退出恢复、旧配置加载、内嵌图片（`kitten icat`、`imgcat`、`img2sixel`）。
-- [ ] 截图：浅色 / 深色、窄窗、指令层、设置、抽屉、内嵌图片。没有目标机就标未验收。
+- R1 `scripts/release.sh <ver> [--upload]`：校验 → `make check` → `make deb` → 产出 deb、tar.gz、`SHA256SUMS`、`notes.md`；默认离线只读，`--upload` 才建 draft Release。
+- R2 GitHub Pages：`site/` 单页 + `pages.yml`；首页突出 AI 功能与隐私说明。
+- R3 发版：提交 → CI 绿 → 用户打 tag `v0.4.0` 并推送 → 生成 draft → 检查 → 用户点 Publish。
+- R4 回滚：未 Publish 删 draft 重做；已 Publish 则修复后发 `v0.4.1`，不强推已公开 tag。
 
-## 发布判定
+## 0.5.0 及以后（原 0.4.0 规划顺延）
 
-- 全部检查通过、目标机核心流程无阻断、安装卸载成功、文档与实测一致：建议发布 0.3.0，由用户确认后打 tag。
-- 任一失败或缺目标机验收：保留候选状态，记录阻塞，不发布。
+Agent 宿主能力：代理抽屉、PR 行、Prompt Queue 已有，待实机验证；待开发：长任务通知、recipes（`!` 前缀）、端口 / 实时预览 helper（风险最大，排最后）。
 
-## 0.4.0 规划（v2 第 7–8 步）
+## 顺序与风险
 
-原则不变：每项无真实数据源时不出现在界面上。
-
-1. **代理卡片**：右侧抽屉新增「代理」页，复用暂缓的 `domain/agent_catalog`、`io/{agent_install,procs}`，显示本机代理 CLI 在线状态、改动文件、diff 统计。
-2. **PR 卡片**：`gh pr view --json`；`gh` 未安装或未登录时不显示。
-3. **Prompt Queue**：按序写入代理会话 PTY，以 OSC 133 / 进程空闲判断上一条结束。
-4. **实时预览**：独立 helper `siskin-preview`（WebKitGTK 4.0），`x11rb` reparent 进抽屉区域并同步几何；helper 崩溃不影响终端。先做 `localhost:端口` 检测，不可达时显示状态并可 `xdg-open`。
-5. **长任务通知**：OSC 133 时长 > 10s 且窗口失焦或会话不在当前标签 → `org.freedesktop.Notifications`。
-6. **recipes**：指令层 `!` 前缀，存 `~/.config/siskin/recipes.json`（命令、片段或分屏布局）。
-
-风险：预览 helper（x11rb reparent、DDE 下的窗口几何）牵涉最大，排在最后，可单独拆成 0.4.1。
+A0 → A1 → A2 → A3 →（A4）→ R0 → R1–R3。
+最大风险：HTTP 依赖对 glibc 2.28 和 release 体积的影响（A0 先验证）、Secret Service 在 DDE 下是否可用（A0 先探测，不可用就只支持环境变量）。

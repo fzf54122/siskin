@@ -92,3 +92,6 @@ $RECYCLE.BIN/
 /.agents/*
 !/.agents/loop.yaml
 /.zed/
+
+# Claude Code 本地 skills / worktrees
+/.claude/
