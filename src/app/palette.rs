@@ -225,6 +225,8 @@ impl SiskinApp {
                 .filter(|section| hit(section.title()))
                 .map(PaletteItem::Settings)
                 .collect(),
+            // A1-3 接上请求后在这里显示候选命令。
+            LayerMode::Ask => Vec::new(),
         }
     }
 

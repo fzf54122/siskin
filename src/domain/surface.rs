@@ -18,6 +18,8 @@ pub(crate) enum LayerMode {
     Scrollback,
     /// `:`：设置项直达。
     Settings,
+    /// `?`：自然语言转命令（只填入，不执行）。
+    Ask,
 }
 
 impl LayerMode {
@@ -27,6 +29,7 @@ impl LayerMode {
             Self::Sessions => '@',
             Self::Scrollback => '/',
             Self::Settings => ':',
+            Self::Ask => '?',
         }
     }
 
@@ -38,6 +41,7 @@ impl LayerMode {
             Some('@') => Self::Sessions,
             Some('/') => Self::Scrollback,
             Some(':') => Self::Settings,
+            Some('?') => Self::Ask,
             _ => return (Self::Actions, query),
         };
         (mode, chars.as_str())
@@ -184,6 +188,10 @@ mod tests {
             (LayerMode::Settings, "font 14")
         );
         assert_eq!(
+            LayerMode::from_query("?找大文件"),
+            (LayerMode::Ask, "找大文件")
+        );
+        assert_eq!(
             LayerMode::from_query("split"),
             (LayerMode::Actions, "split")
         );
@@ -192,6 +200,7 @@ mod tests {
             LayerMode::Sessions,
             LayerMode::Scrollback,
             LayerMode::Settings,
+            LayerMode::Ask,
         ] {
             let query = format!("{}x", mode.prefix());
             assert_eq!(LayerMode::from_query(&query).0, mode);
