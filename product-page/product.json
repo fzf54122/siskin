@@ -5,7 +5,7 @@
   "legacySlug": "siskin",
   "legacyHash": "siskin",
   "kind": "Linux terminal",
-  "summary": "Your login shell, in a workspace made to focus.",
+  "summary": "A real shell. Room to focus.",
   "description": "Siskin runs your login shell in an independent PTY and renders it through real VT parsing in a native interface. It targets Linux graphical desktops with X11 or Wayland and a working Vulkan driver.",
   "color": "#9cb8f0",
   "screen": "siskin",
@@ -21,7 +21,7 @@
   "zh": {
     "name": "Siskin",
     "kind": "Linux 终端",
-    "summary": "安静专注的界面，真实运行你的 Shell。",
+    "summary": "真实 Shell，专注工作。",
     "description": "以独立 PTY 运行登录 Shell，用真实 VT 解析与原生界面呈现终端。面向 Linux 图形桌面，需要 X11 或 Wayland 会话与可用的 Vulkan 驱动。",
     "features": [
       "支持全屏 TUI 与中文输入法",
@@ -33,7 +33,7 @@
   "en": {
     "name": "Siskin",
     "kind": "Linux terminal",
-    "summary": "A quiet workspace for a real shell.",
+    "summary": "A real shell. Room to focus.",
     "description": "Run a login shell in an independent PTY, with real VT parsing and a native interface. Siskin targets Linux graphical desktops and requires X11 or Wayland with a working Vulkan driver.",
     "features": [
       "Full-screen TUIs and Chinese input methods",
@@ -51,7 +51,7 @@
     "zh": {
       "name": "Siskin",
       "kind": "Linux 终端",
-      "summary": "安静专注的界面，真实运行你的 Shell。",
+      "summary": "真实 Shell，专注工作。",
       "description": "以独立 PTY 运行登录 Shell，用真实 VT 解析与原生界面呈现终端。面向 Linux 图形桌面，需要 X11 或 Wayland 会话与可用的 Vulkan 驱动。",
       "features": [
         "支持全屏 TUI 与中文输入法",
@@ -63,7 +63,7 @@
     "en": {
       "name": "Siskin",
       "kind": "Linux terminal",
-      "summary": "A quiet workspace for a real shell.",
+      "summary": "A real shell. Room to focus.",
       "description": "Run a login shell in an independent PTY, with real VT parsing and a native interface. Siskin targets Linux graphical desktops and requires X11 or Wayland with a working Vulkan driver.",
       "features": [
         "Full-screen TUIs and Chinese input methods",
