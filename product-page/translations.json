@@ -13,7 +13,30 @@
         "会话管理、分屏与按需上下文抽屉",
         "主题、字体和 Shell 设置可保存；不提供 Windows / macOS 安装包"
       ],
-      "commandLabel": "安装 README 所列系统构建依赖后，从源码运行"
+      "commandLabel": "安装 README 所列系统构建依赖后，从源码运行",
+      "operations": [
+        {
+          "id": "shell",
+          "title": "打开真实 Shell",
+          "body": "选择起始目录启动会话，也可直接启动全屏终端程序。",
+          "code": "siskin -d ~/code\nsiskin -e htop",
+          "note": "需要 Linux 图形会话及可用的 Vulkan 驱动。以上每条命令分别启动一个窗口。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        },
+        {
+          "id": "navigate",
+          "title": "导航会话与历史",
+          "body": "通过指令层和回滚搜索导航，不替换 Shell 的常用按键。",
+          "code": "Ctrl+Shift+P   /   Ctrl+K\nCtrl+Shift+O\nCtrl+Shift+F\nCtrl+Tab   /   Ctrl+Shift+Tab",
+          "note": "指令层中 > 为动作、@ 为会话、/ 为回滚搜索、: 为设置。搜索时 Enter 下一个，Escape 关闭。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        },
+        {
+          "id": "context",
+          "title": "查看本地上下文",
+          "body": "打开只读变更，或将选区收进当前分屏的栖木上下文夹。",
+          "code": "Ctrl+Shift+E\nCtrl+Shift+A\nCtrl+Shift+S",
+          "note": "变更抽屉读取 git status / git diff；只有会话中运行已知 Agent CLI 时才提供代理抽屉。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        }
+      ]
     },
     "en": {
       "name": "Siskin",
@@ -25,7 +48,30 @@
         "Session management, splits, and on-demand context drawers",
         "Saved theme, font, and shell settings; no Windows or macOS installers"
       ],
-      "commandLabel": "Install the system build dependencies listed in the README, then run from source"
+      "commandLabel": "Install the system build dependencies listed in the README, then run from source",
+      "operations": [
+        {
+          "id": "shell",
+          "title": "Open a real shell",
+          "body": "Start a session in a chosen directory or launch a full-screen terminal program directly.",
+          "code": "siskin -d ~/code\nsiskin -e htop",
+          "note": "Requires a Linux graphical session and a working Vulkan driver. Each command above launches a separate window. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        },
+        {
+          "id": "navigate",
+          "title": "Navigate sessions and history",
+          "body": "Use the command layer and scrollback search without replacing your shell’s key bindings.",
+          "code": "Ctrl+Shift+P   /   Ctrl+K\nCtrl+Shift+O\nCtrl+Shift+F\nCtrl+Tab   /   Ctrl+Shift+Tab",
+          "note": "The command layer uses > for actions, @ for sessions, / for scrollback, and : for settings. In search, Enter advances and Escape closes. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        },
+        {
+          "id": "context",
+          "title": "Inspect local context",
+          "body": "Open read-only changes or collect a selection into the current pane’s Perch context folder.",
+          "code": "Ctrl+Shift+E\nCtrl+Shift+A\nCtrl+Shift+S",
+          "note": "Changes reads git status / git diff. The Agent drawer is available only when a known Agent CLI is running in the session. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+        }
+      ]
     },
     "command": "git clone https://github.com/fzf54122/siskin.git\ncd siskin\ncargo run --locked",
     "docs": "https://github.com/fzf54122/siskin/blob/master/README.md",

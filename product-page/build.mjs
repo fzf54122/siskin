@@ -66,11 +66,39 @@ html = html.replace(/<code\b([^>]*)>[\s\S]*?<\/code>/,`<code$1 style="white-spac
  .replace('✓ copied','<span data-label="copied">✓ Copied</span>')
  .replace('>compatible</p>',` data-field="kind">${escape(locale.kind)}</p>`);
 html = block(html, '<div class="marquee relative overflow-hidden">',`<div class="marquee relative overflow-hidden"><div class="marquee-track flex w-max items-center">${locale.features.map((f,i)=>`<span data-feature="${i}" class="mr-10 shrink-0 text-[11px] text-[var(--fg-dim)]">${escape(f)}</span>`).join('')}</div></div>`);
-const demos = html.indexOf('<div class="mt-6">', html.indexOf('class="marquee relative overflow-hidden"'));
-const demosEnd = demos < 0 ? -1 : html.indexOf('</section>',demos);
-if (demos >= 0 && demosEnd >= 0) html = html.slice(0,demos)+html.slice(demosEnd);
-html = html.replace(/<button\b[^>]*aria-pressed="[^"]*"[^>]*>[\s\S]*?<\/button>/g,'');
-html = html.replace(/<div class="grid w-fit grid-cols-[^"]*"[^>]*>\s*<\/div>/g,'');
+const operationIcons = [
+ '<path d="m4 6 6 6-6 6m9 0h7"/>',
+ '<path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/>',
+ '<path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z"/><path d="m8 12 3 3 5-6"/>'
+];
+html=html.replace('class="relative z-10 lg:hidden "','class="relative z-10 lg:hidden mobile-rail operation-rail"').replace('class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block"','class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block desktop-rail operation-rail"');
+let operationButton=0;
+html=html.replace(/<button[^>]*aria-pressed="[^"]*"[^>]*>[\s\S]*?<\/button>/g,button=>{const index=operationButton++%8,op=locale.operations[index];if(!op)return '';return button.replace(/aria-label="[^"]*"/,`aria-label="${escape(op.title)}" aria-controls="operation-preview" data-operation="${index}"`).replace(/<svg[^>]*>[\s\S]*?<\/svg>/,`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-5 w-5">${operationIcons[index]}</svg>`);});
+const railStart = template.indexOf('<div class="mt-6">');
+const railTags = [...template.slice(railStart).matchAll(/<div\b[^>]*>|<\/div>/g)];
+let railDepth=0,railEnd=-1;
+for(const tag of railTags){railDepth+=tag[0].startsWith('</')?-1:1;if(railDepth===0){railEnd=railStart+tag.index+tag[0].length;break;}}
+ let rails=template.slice(railStart,railEnd).replace('class="relative z-10 lg:hidden "','class="relative z-10 lg:hidden mobile-rail operation-rail"').replace('class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block"','class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block desktop-rail operation-rail"');
+const operationRail=rail=>{let index=0;return rail.replace(/<button\b[^>]*aria-pressed="[^"]*"[^>]*>[\s\S]*?<\/button>/g,button=>{const i=index++,op=locale.operations[i];if(!op)return '';return button.replace(/aria-label="[^"]*"/,`aria-label="${escape(op.title)}" aria-controls="operation-preview" data-operation="${i}"`).replace(/<svg\b[\s\S]*?<\/svg>/,`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-5 w-5">${operationIcons[i]}</svg>`);});};
+const mobileMatch=rails.match(/<div class="relative z-10 lg:hidden mobile-rail operation-rail">[\s\S]*?<\/div><\/div>/);
+const desktopMatch=rails.match(/<div class="absolute left-5 top-1\/2 z-10 hidden -translate-y-1\/2 lg:block desktop-rail operation-rail">[\s\S]*?<\/div><\/div>/);
+if(mobileMatch&&desktopMatch)rails=rails.replace(mobileMatch[0],operationRail(mobileMatch[0])).replace(desktopMatch[0],operationRail(desktopMatch[0]));
+html=html.replace(/<div class="mt-6">[\s\S]*?<\/section>/,match=>match.slice(0,-10)+rails);
+const previewMarker = '<div aria-hidden="true" class="absolute inset-0 bg-[#050507]/95';
+html = block(html, previewMarker,  `<div id="operation-preview" hidden class="fixed inset-0 z-40 bg-[#050507]/95 transition-opacity duration-300" aria-labelledby="operation-title">
+ <span aria-hidden="true" class="absolute inset-0 z-10"></span>
+ <span aria-hidden="true" class="absolute inset-0 pointer-events-none opacity-35 [background:repeating-linear-gradient(to_bottom,rgba(0,0,0,0.4)_0_1px,transparent_1px_3px)]"></span>
+ <div class="absolute inset-0 p-[4vmin] pt-20 pb-16 lg:pl-40" style="display:flex;align-items:center">
+ <article class="relative z-20 border hairline bg-[#050507]/90 pointer-events-auto" style="width:min(100%,52rem);max-height:calc(100svh - 10rem);overflow:auto;padding:clamp(16px,3vw,32px)">
+ <p data-operation-label="example" class="mono-fig text-[10px] uppercase tracking-[0.22em] text-[var(--accent-2)]">Usage example · not live output</p>
+ <h2 id="operation-title" tabindex="-1" data-operation-field="title" style="font-size:clamp(22px,3vw,36px);line-height:1.15;margin:16px 0">${escape(locale.operations[0].title)}</h2>
+ <p data-operation-field="body" class="text-[var(--fg-dim)]" style="line-height:1.6">${escape(locale.operations[0].body)}</p>
+ <pre class="mono-fig border hairline" style="margin:20px 0;padding:16px;overflow:auto;line-height:1.6;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere"><code data-operation-field="code">${escape(locale.operations[0].code)}</code></pre>
+ <p data-operation-field="note" class="text-[var(--fg-dim)]" style="font-size:13px;line-height:1.6">${escape(locale.operations[0].note)}</p>
+ <a href="${escape(docs)}" target="_blank" rel="noopener noreferrer" data-operation-label="documentation" class="link" style="display:inline-block;margin-top:20px">Read documentation ↗</a>
+ </article></div>
+ <button type="button" data-close-preview data-operation-label="close" class="preview-close mono-fig absolute right-5 top-20 z-40 border hairline bg-[#050507]/90 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.22em] text-[var(--fg-dim)]" style="pointer-events:auto">Close ×</button>
+ </div>`);
 html = html.replace(/<footer\b[\s\S]*?<\/footer>/, f=>f.replace(/<svg\b[\s\S]*?<\/svg>/,mark)
  .replace('href="https://stencil.so"','href="https://fzf54122.github.io/"')
  .replace(/aria-label="Stencil Labs"|title="Stencil Labs"/g,'aria-label="fzf"')

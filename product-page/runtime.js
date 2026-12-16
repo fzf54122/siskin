@@ -73,8 +73,9 @@ if (fallback) {
 const item = JSON.parse(document.querySelector('#product-data').textContent);
 const words = {
  zh:{docs:'文档',skip:'跳转到正文',setup:'安装',instructions:'使用说明',copy:'复制',copied:'✓ 已复制',license:'许可',profile:'作者',sourceAria:'源码'},
- en:{docs:'Docs',skip:'Skip to content',setup:'Setup',instructions:'Instructions',copy:'Copy',copied:'✓ Copied',license:'License',profile:'Profile',sourceAria:'Source'}
+en:{docs:'Docs',skip:'Skip to content',setup:'Setup',instructions:'Instructions',copy:'Copy',copied:'✓ Copied',license:'License',profile:'Profile',sourceAria:'Source',example:'Usage example · not live output',documentation:'Read documentation ↗',close:'Close ×'}
 };
+let previewWasOpen=false,previewPinned=false,suppressFocus=false,activeOperation=0,lastTrigger=null,touchStartX=0;
 let language = localStorage.getItem('product-language:'+item.repo) === 'zh' ? 'zh' : 'en';
 const setLanguage = value => {
  language=value;const locale=item.locales[value],labels=words[value];
@@ -97,6 +98,7 @@ const setLanguage = value => {
  document.querySelector('[role=tablist]')?.setAttribute('aria-label',value==='zh'?'安装方式':'Setup method');
  const toggle=document.querySelector('#language-toggle');toggle.textContent=value==='zh'?'EN':'中文';toggle.setAttribute('aria-label',value==='zh'?'Switch to English':'切换到中文');
  localStorage.setItem('product-language:'+item.repo,value);
+ if(previewWasOpen)labelOperation(activeOperation);
 };
 document.querySelector('#language-toggle').addEventListener('click',()=>setLanguage(language==='zh'?'en':'zh'));
 document.querySelector('[data-copy]')?.addEventListener('click',async()=>{
@@ -104,4 +106,19 @@ document.querySelector('[data-copy]')?.addEventListener('click',async()=>{
  try{await navigator.clipboard.writeText(item.command);document.querySelector('[data-label=copy]').textContent=words[language].copied;}
  catch{document.querySelector('code').focus();}
 });
+setLanguage(language);
+
+const preview=document.querySelector('#operation-preview');
+const operationButtons=[...document.querySelectorAll('[data-operation]')];
+const operationLabels={zh:{example:'使用示例 · 非实时演示',documentation:'阅读文档 ↗',close:'关闭 ×'},en:{example:'Usage example · not live output',documentation:'Read documentation ↗',close:'Close ×'}};
+const labelOperation=index=>{const op=item.locales[language].operations[index];if(!op)return;activeOperation=index;for(const key of ['title','body','code','note'])document.querySelector('[data-operation-field='+key+']').textContent=op[key];for(const label of document.querySelectorAll('[data-operation-label]'))label.textContent=operationLabels[language][label.dataset.operationLabel];};
+const updateRail=()=>operationButtons.forEach(button=>{const selected=Number(button.dataset.operation)===activeOperation;button.setAttribute('aria-pressed',String(previewWasOpen&&selected));const number=button.querySelector('span');if(number)number.textContent=previewWasOpen&&selected?'▸':String(Number(button.dataset.operation)+1).padStart(2,'0');});
+const closePreview=({restore=true}={})=>{previewWasOpen=false;previewPinned=false;preview.hidden=true;preview.setAttribute('aria-hidden','true');for(const rail of document.querySelectorAll('.mobile-rail'))rail.classList.remove('hidden');updateRail();if(restore&&lastTrigger?.isConnected){suppressFocus=true;lastTrigger.focus({preventScroll:true});suppressFocus=false;}};
+const openPreview=(index,trigger,pinned=false)=>{const op=item.locales[language].operations[index];if(!op)return;lastTrigger=trigger;previewWasOpen=true;previewPinned=pinned;labelOperation(index);preview.hidden=false;preview.removeAttribute('aria-hidden');if(matchMedia('(max-width: 1023px)').matches)document.querySelector('.mobile-rail')?.classList.add('hidden');updateRail();};
+operationButtons.forEach(button=>{const index=Number(button.dataset.operation);button.addEventListener('mouseenter',()=>{if(matchMedia('(min-width:1024px)').matches){previewPinned=false;openPreview(index,button,false);}});button.addEventListener('focus',()=>{if(!suppressFocus)openPreview(index,button,false);});button.addEventListener('click',()=>openPreview(index,button,true));});
+for(const close of document.querySelectorAll('[data-close-preview]'))close.addEventListener('click',()=>closePreview());
+document.addEventListener('pointermove',event=>{if(previewWasOpen&&!previewPinned&&!event.target.closest('.desktop-rail, #operation-preview article, .preview-close'))closePreview({restore:false});});
+document.addEventListener('focusout',event=>{if(previewWasOpen&&!previewPinned&&!event.relatedTarget?.closest('.desktop-rail, #operation-preview'))closePreview({restore:false});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&previewWasOpen){event.preventDefault();closePreview();}});
+preview.addEventListener('touchstart',event=>touchStartX=event.changedTouches[0].clientX,{passive:true});preview.addEventListener('touchend',event=>{const delta=event.changedTouches[0].clientX-touchStartX;if(Math.abs(delta)<48)return;const n=item.locales[language].operations.length;labelOperation((activeOperation+(delta<0?1:n-1))%n);updateRail();},{passive:true});
 setLanguage(language);
