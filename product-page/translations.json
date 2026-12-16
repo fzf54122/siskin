@@ -2,7 +2,7 @@
   "siskin": {
     "slug": "siskin",
     "repo": "siskin",
-    "defaultLanguage": "zh",
+    "defaultLanguage": "en",
     "zh": {
       "name": "Siskin",
       "kind": "Linux 终端",

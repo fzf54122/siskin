@@ -75,7 +75,7 @@ const words = {
  zh:{docs:'文档',skip:'跳转到正文',setup:'安装',instructions:'使用说明',copy:'复制',copied:'✓ 已复制',license:'许可',profile:'作者',sourceAria:'源码'},
  en:{docs:'Docs',skip:'Skip to content',setup:'Setup',instructions:'Instructions',copy:'Copy',copied:'✓ Copied',license:'License',profile:'Profile',sourceAria:'Source'}
 };
-let language = localStorage.getItem('product-language:'+item.repo) === 'en' ? 'en' : 'zh';
+let language = localStorage.getItem('product-language:'+item.repo) === 'zh' ? 'zh' : 'en';
 const setLanguage = value => {
  language=value;const locale=item.locales[value],labels=words[value];
  document.documentElement.lang=value==='zh'?'zh-CN':'en';
