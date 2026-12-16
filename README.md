@@ -8,7 +8,7 @@
 # Siskin
 
 一个安静、专注的 Linux 终端。真实 PTY、真实 VT 解析、真实输入法，
-界面用 [`pulse-ui`](https://github.com/fzf54122/resource-pulse) + GPUI 绘制。
+界面用 [`pulse-ui`](https://github.com/fzf54122/pulse-monitor) + GPUI 绘制。
 
 <p align="center">
   <img src="assets/siskin-256.png" width="128" alt="Siskin 图标">
