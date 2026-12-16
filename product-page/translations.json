@@ -6,20 +6,20 @@
     "zh": {
       "name": "Siskin",
       "kind": "Linux 终端",
-      "summary": "安静专注的界面，真实运行你的 Shell。",
-      "description": "以独立 PTY 运行登录 Shell，用真实 VT 解析与原生界面呈现终端。面向 Linux 图形桌面，需要 X11 或 Wayland 会话与可用的 Vulkan 驱动。",
+      "summary": "把登录 Shell 放进一个更专注的工作空间。",
+      "description": "Siskin 在独立 PTY 中运行登录 Shell，以真实 VT 解析和原生界面呈现终端。面向 Linux 图形桌面，需使用 X11 或 Wayland 会话及可用的 Vulkan 驱动。",
       "features": [
         "支持全屏 TUI 与中文输入法",
         "会话管理、分屏与按需上下文抽屉",
         "主题、字体和 Shell 设置可保存；不提供 Windows / macOS 安装包"
       ],
-      "commandLabel": "安装 README 中的系统构建依赖后，从源码运行"
+      "commandLabel": "安装 README 所列系统构建依赖后，从源码运行"
     },
     "en": {
       "name": "Siskin",
       "kind": "Linux terminal",
-      "summary": "A quiet workspace for a real shell.",
-      "description": "Run a login shell in an independent PTY, with real VT parsing and a native interface. Siskin targets Linux graphical desktops and requires X11 or Wayland with a working Vulkan driver.",
+      "summary": "Your login shell, in a workspace made to focus.",
+      "description": "Siskin runs your login shell in an independent PTY and renders it through real VT parsing in a native interface. It targets Linux graphical desktops with X11 or Wayland and a working Vulkan driver.",
       "features": [
         "Full-screen TUIs and Chinese input methods",
         "Session management, splits, and on-demand context drawers",
