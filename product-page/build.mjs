@@ -15,7 +15,7 @@ item.clientCommand = translations.clientCommand;
 item.defaultLanguage = 'en';
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
-const mark = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><text x="12" y="18" text-anchor="middle" fill="currentColor" font-family="sans-serif" font-size="20">${escape(item.name[0])}</text></svg>`;
+const mark = `<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 2 12 8H20L29 2 28 18 23 24 16 30 9 24 4 18Z M8 14H12V16L11 17H9L8 16Z M20 14H24V16L23 17H21L20 16Z M14 22H18L16 24Z"/></svg>`;
 const owner = 'https://github.com/fzf54122';
 const source = `${owner}/${item.repo}`;
 const docs = item.docs || source;
@@ -71,19 +71,10 @@ const operationIcons = [
  '<path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/>',
  '<path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z"/><path d="m8 12 3 3 5-6"/>'
 ];
-html=html.replace('class="relative z-10 lg:hidden "','class="relative z-10 lg:hidden mobile-rail operation-rail"').replace('class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block"','class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block desktop-rail operation-rail"');
-let operationButton=0;
-html=html.replace(/<button[^>]*aria-pressed="[^"]*"[^>]*>[\s\S]*?<\/button>/g,button=>{const index=operationButton++%8,op=locale.operations[index];if(!op)return '';return button.replace(/aria-label="[^"]*"/,`aria-label="${escape(op.title)}" aria-controls="operation-preview" data-operation="${index}"`).replace(/<svg[^>]*>[\s\S]*?<\/svg>/,`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-5 w-5">${operationIcons[index]}</svg>`);});
-const railStart = template.indexOf('<div class="mt-6">');
-const railTags = [...template.slice(railStart).matchAll(/<div\b[^>]*>|<\/div>/g)];
-let railDepth=0,railEnd=-1;
-for(const tag of railTags){railDepth+=tag[0].startsWith('</')?-1:1;if(railDepth===0){railEnd=railStart+tag.index+tag[0].length;break;}}
- let rails=template.slice(railStart,railEnd).replace('class="relative z-10 lg:hidden "','class="relative z-10 lg:hidden mobile-rail operation-rail"').replace('class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block"','class="absolute left-5 top-1/2 z-10 hidden -translate-y-1/2 lg:block desktop-rail operation-rail"');
-const operationRail=rail=>{let index=0;return rail.replace(/<button\b[^>]*aria-pressed="[^"]*"[^>]*>[\s\S]*?<\/button>/g,button=>{const i=index++,op=locale.operations[i];if(!op)return '';return button.replace(/aria-label="[^"]*"/,`aria-label="${escape(op.title)}" aria-controls="operation-preview" data-operation="${i}"`).replace(/<svg\b[\s\S]*?<\/svg>/,`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-5 w-5">${operationIcons[i]}</svg>`);});};
-const mobileMatch=rails.match(/<div class="relative z-10 lg:hidden mobile-rail operation-rail">[\s\S]*?<\/div><\/div>/);
-const desktopMatch=rails.match(/<div class="absolute left-5 top-1\/2 z-10 hidden -translate-y-1\/2 lg:block desktop-rail operation-rail">[\s\S]*?<\/div><\/div>/);
-if(mobileMatch&&desktopMatch)rails=rails.replace(mobileMatch[0],operationRail(mobileMatch[0])).replace(desktopMatch[0],operationRail(desktopMatch[0]));
-html=html.replace(/<div class="mt-6">[\s\S]*?<\/section>/,match=>match.slice(0,-10)+rails);
+const operationRail = className => `<nav class="operation-rail ${className}" aria-label="Product examples"><div class="product-operation-buttons">${locale.operations.map((op,i)=>`<button type="button" aria-label="${escape(op.title)}" aria-controls="operation-preview" aria-expanded="false" aria-pressed="false" data-operation="${i}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${operationIcons[i]}</svg><span>${String(i+1).padStart(2,'0')}</span></button>`).join('')}</div></nav>`;
+html=block(html,'<div class="mt-6">',`<div class="mt-6">${operationRail('mobile-rail')}${operationRail('desktop-rail')}</div>`);
+// The captured template has an additional desktop grid outside the mobile wrapper.
+html=html.replace(/<div class="grid w-fit grid-cols-4[^"]*">[\s\S]*?<\/div>/g,'');
 const previewMarker = '<div aria-hidden="true" class="absolute inset-0 bg-[#050507]/95';
 html = block(html, previewMarker,  `<div id="operation-preview" hidden class="fixed inset-0 z-40 bg-[#050507]/95 transition-opacity duration-300" aria-labelledby="operation-title">
  <span aria-hidden="true" class="absolute inset-0 z-10"></span>
@@ -107,7 +98,7 @@ html = html.replace(/<footer\b[\s\S]*?<\/footer>/, f=>f.replace(/<svg\b[\s\S]*?<
  .replace('href="https://stencil.so/legal/privacy"',`href="${owner}" data-label="profile"`)
  .replace('>Terms</a>','>License</a>').replace('>Privacy</a>','>Profile</a>'));
 html = html.replace(/<body([^>]*)>/,`<body$1 style="--accent:${escape(item.color)};--accent-2:${escape(item.color)}">`)
- .replace('</head>','<link rel="icon" href="./owner.svg" type="image/svg+xml"></head>')
+ .replace('</head>','<link rel="icon" href="./owner.svg" type="image/svg+xml"><style>.product-operation-buttons{display:flex;width:fit-content;border:1px solid var(--rule)}.product-operation-buttons button{position:relative;display:grid;place-items:center;width:56px;height:56px;border-right:1px solid var(--rule);color:var(--fg-dim);background:rgba(9,9,11,.4);transition:color .15s,background .15s}.product-operation-buttons button svg{width:20px;height:20px}.product-operation-buttons button span{position:absolute;right:4px;bottom:2px;font-size:9px}.desktop-rail{position:absolute;left:20px;top:50%;transform:translateY(-50%);display:none}.mobile-rail{position:relative;z-index:10}@media(min-width:1024px){.desktop-rail{display:block}.desktop-rail .product-operation-buttons{flex-direction:column}.mobile-rail{display:none}}html,body{overflow-x:clip}#operation-preview{pointer-events:none;background:rgba(5,5,7,.94)}#operation-preview[hidden]{display:none}.desktop-rail{z-index:50!important}.operation-rail button{min-width:44px;min-height:44px}.operation-rail button:focus-visible,.preview-close:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.operation-rail button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}#operation-preview article{animation:preview-enter .18s ease-out}@keyframes preview-enter{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){#operation-preview article{animation:none}}@media(max-width:1023px){#operation-preview{pointer-events:auto}.mobile-rail{overflow-x:auto;max-width:100%}} </style></head>')
  .replace('</body>',`<script type="application/json" id="product-data">${json({...item,source})}</script><script type="module" src="./runtime.js"></script></body>`);
 await rm(output,{recursive:true,force:true});await mkdir(output,{recursive:true});
 await cp(path.join(root,'assets'),path.join(output,'assets'),{recursive:true});
