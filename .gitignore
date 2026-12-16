@@ -95,3 +95,4 @@ $RECYCLE.BIN/
 
 # Claude Code 本地 skills / worktrees
 /.claude/
+/product-page/dist/

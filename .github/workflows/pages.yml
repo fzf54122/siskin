@@ -1,12 +1,12 @@
 # @Time    : 2026/12/15 16:00
 # @Author  : fzf
 # @FileName: pages.yml
-# @Software: 野火实验室官网
-name: Wildfire product Pages
+# @Software: fzf product website
+name: Deploy product page
 on:
   push:
     branches: [master]
-    paths: ['.github/workflows/pages.yml', 'site/**', 'crates/website/**']
+    paths: ['.github/workflows/pages.yml', 'product-page/**', 'docs/**', 'README*', 'site/**', 'crates/website/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,10 +23,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: fzf54122/fzf54122.github.io
-          path: _studio
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,28 +31,20 @@ jobs:
         run: |
           repo="${{ github.event.repository.name }}"
           mkdir -p _legacy
-          if [ "$repo" = neo-runner ]; then
-            npm --prefix site ci
-            VITE_PAGES_BASE="/$repo/legacy/" npm --prefix site run build
-            cp -a site/dist/. _legacy/
-          elif [ "$repo" = turbo_sync ]; then
-            npm --prefix crates/website ci
-            VITE_PAGES_BASE="/$repo/legacy/" npm --prefix crates/website run build
-            cp -a crates/website/dist/. _legacy/
-          elif [ "$repo" = deepin-desktop-manager ]; then
-            cp -a site/. _legacy/
-          fi
-      - name: Build this product's new homepage
-        working-directory: _studio
-        run: npm ci && npm run build
-        env:
-          PRODUCT_REPO: ${{ github.event.repository.name }}
-      - name: Assemble complete site with original documentation
+
+      - name: Build this repository's independent product page
+        run: node product-page/build.mjs
+      - name: Preserve original documentation and website
         run: |
-          cp -a _legacy _studio/dist/legacy
+          if [ -d docs ]; then
+            mkdir -p product-page/dist/docs
+            cp -a docs/. product-page/dist/docs/
+          fi
+          mkdir -p product-page/dist/legacy
+          cp -a _legacy/. product-page/dist/legacy/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _studio/dist
+          path: product-page/dist
       - id: deployment
         uses: actions/deploy-pages@v4
