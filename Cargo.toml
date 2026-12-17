@@ -14,7 +14,7 @@ repository = "https://github.com/fzf54122/siskin"
 
 [dependencies]
 base64 = "=0.22.1"
-pulse-ui = { git = "https://github.com/fzf54122/pulse-monitor.git", tag = "v0.1.1" }
+pulse-ui = { git = "https://github.com/fzf54122/pulse.git", tag = "v0.1.1" }
 # Same source and commit as pulse-ui so Cargo unifies both into one gpui build.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "c4273271092b0287f7d181f616bd5171e0a2f70c", default-features = false }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }

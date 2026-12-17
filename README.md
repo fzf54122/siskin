@@ -5,10 +5,13 @@
 @Software: Siskin
 -->
 
-# Siskin
+# 🐦 Siskin
 
-一个安静、专注的 Linux 终端。真实 PTY、真实 VT 解析、真实输入法，
-界面用 [`pulse-ui`](https://github.com/fzf54122/pulse-monitor) + GPUI 绘制。
+**打开终端，继续用你熟悉的 shell。**
+
+Siskin 是一款 Linux 桌面终端。分屏运行 Vim 或 tmux，中文输入时让候选框跟随光标；想看 Git 变更或回查命令时，再展开右侧抽屉。每个会话都在真实 PTY 中运行，常用终端程序可以原样使用。
+
+[产品页](https://fzf54122.github.io/siskin/) · [运行](#运行) · [快捷键](#快捷键) · [安装](#安装) · [作品集](https://fzf54122.github.io/)
 
 <p align="center">
   <img src="assets/siskin-256.png" width="128" alt="Siskin 图标">
@@ -25,8 +28,7 @@
 
 ## 这是什么
 
-打开就是你的登录 shell。会话跑在独立的伪终端里，`alacritty_terminal`
-负责 VT 状态机与网格，GPUI 负责把网格画到窗口上。
+界面由 [`pulse-ui`](https://github.com/fzf54122/pulse) 和 GPUI 绘制。每个会话运行在独立的伪终端中，`alacritty_terminal` 负责 VT 状态与网格。
 
 界面只有三块常驻内容：顶部标题条（会话标签、当前目录、git 分支）、左侧会话栏、终端主区。
 右侧按需出现一个抽屉：变更（只读 `git status` / `git diff`）、命令（OSC 133 命令记录）、
