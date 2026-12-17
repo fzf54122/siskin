@@ -6,79 +6,105 @@
     "zh": {
       "name": "Siskin",
       "kind": "Linux 终端",
-      "summary": "真实 Shell，专注工作。",
-      "description": "Siskin 在独立 PTY 中运行登录 Shell，以真实 VT 解析和原生界面呈现终端。面向 Linux 图形桌面，需使用 X11 或 Wayland 会话及可用的 Vulkan 驱动。",
+      "summary": "熟悉的终端，更专注的空间。",
+      "description": "打开就是你的登录 Shell。Siskin 将终端会话、分屏与按需上下文抽屉放进原生 Linux 界面，让命令、全屏工具和中文输入各得其所。",
       "features": [
         "支持全屏 TUI 与中文输入法",
         "会话管理、分屏与按需上下文抽屉",
-        "主题、字体和 Shell 设置可保存；不提供 Windows / macOS 安装包"
+        "主题、字体和 Shell 设置即时生效并保存"
       ],
-      "commandLabel": "安装 README 所列系统构建依赖后，从源码运行",
+      "commandLabel": "准备好 Linux 图形环境与构建依赖后，从源码启动",
       "operations": [
         {
           "id": "shell",
           "title": "打开真实 Shell",
           "body": "选择起始目录启动会话，也可直接启动全屏终端程序。",
           "code": "siskin -d ~/code\nsiskin -e htop",
-          "note": "需要 Linux 图形会话及可用的 Vulkan 驱动。以上每条命令分别启动一个窗口。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "note": "命令假定 siskin 已安装并加入 PATH，htop 需另行安装。每条命令分别启动窗口；-e 指定的程序退出后窗口关闭。"
         },
         {
           "id": "navigate",
           "title": "导航会话与历史",
-          "body": "通过指令层和回滚搜索导航，不替换 Shell 的常用按键。",
+          "body": "用指令层找动作与会话，用回滚搜索找输出，再用快捷键切换会话。",
           "code": "Ctrl+Shift+P   /   Ctrl+K\nCtrl+Shift+O\nCtrl+Shift+F\nCtrl+Tab   /   Ctrl+Shift+Tab",
-          "note": "指令层中 > 为动作、@ 为会话、/ 为回滚搜索、: 为设置。搜索时 Enter 下一个，Escape 关闭。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "note": "指令层中 > 为动作、@ 为会话、/ 为回滚搜索、: 为设置。搜索时 Enter 跳到下一个匹配，Shift+Enter 回到上一个，Escape 关闭。"
         },
         {
           "id": "context",
           "title": "查看本地上下文",
-          "body": "打开只读变更，或将选区收进当前分屏的栖木上下文夹。",
-          "code": "Ctrl+Shift+E\nCtrl+Shift+A\nCtrl+Shift+S",
-          "note": "变更抽屉读取 git status / git diff；只有会话中运行已知 Agent CLI 时才提供代理抽屉。 · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "body": "查看只读变更，将选区收进当前分屏的栖木上下文夹，或查看正在运行的代理。",
+          "code": "Ctrl+Shift+E  变更\nCtrl+Shift+A  栖木\nCtrl+Shift+S  收集选区\nCtrl+Shift+I  代理",
+          "note": "变更来自 git status / git diff；代理抽屉仅在会话中运行已知代理命令行工具时可用。"
         }
       ]
     },
     "en": {
       "name": "Siskin",
       "kind": "Linux terminal",
-      "summary": "A real shell. Room to focus.",
-      "description": "Siskin runs your login shell in an independent PTY and renders it through real VT parsing in a native interface. It targets Linux graphical desktops with X11 or Wayland and a working Vulkan driver.",
+      "summary": "Your shell. Room to focus.",
+      "description": "Open straight into your login shell. Siskin brings sessions, splits, and on-demand context drawers to a native Linux interface, with room for full-screen tools and Chinese input methods.",
       "features": [
         "Full-screen TUIs and Chinese input methods",
         "Session management, splits, and on-demand context drawers",
-        "Saved theme, font, and shell settings; no Windows or macOS installers"
+        "Theme, font, and shell changes apply immediately and persist"
       ],
-      "commandLabel": "Install the system build dependencies listed in the README, then run from source",
+      "commandLabel": "Prepare a Linux graphical session and build dependencies, then run from source",
       "operations": [
         {
           "id": "shell",
           "title": "Open a real shell",
           "body": "Start a session in a chosen directory or launch a full-screen terminal program directly.",
           "code": "siskin -d ~/code\nsiskin -e htop",
-          "note": "Requires a Linux graphical session and a working Vulkan driver. Each command above launches a separate window. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "note": "These commands assume siskin is installed and on your PATH; install htop separately. Each launches a window. With -e, the window closes when the program exits."
         },
         {
           "id": "navigate",
           "title": "Navigate sessions and history",
-          "body": "Use the command layer and scrollback search without replacing your shell’s key bindings.",
+          "body": "Find actions and sessions in the command layer, search past output, and switch sessions from the keyboard.",
           "code": "Ctrl+Shift+P   /   Ctrl+K\nCtrl+Shift+O\nCtrl+Shift+F\nCtrl+Tab   /   Ctrl+Shift+Tab",
-          "note": "The command layer uses > for actions, @ for sessions, / for scrollback, and : for settings. In search, Enter advances and Escape closes. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "note": "The command layer uses > for actions, @ for sessions, / for scrollback, and : for settings. In search, Enter advances, Shift+Enter goes back, and Escape closes."
         },
         {
           "id": "context",
           "title": "Inspect local context",
-          "body": "Open read-only changes or collect a selection into the current pane’s Perch context folder.",
-          "code": "Ctrl+Shift+E\nCtrl+Shift+A\nCtrl+Shift+S",
-          "note": "Changes reads git status / git diff. The Agent drawer is available only when a known Agent CLI is running in the session. · This is a documented example, not live page output. / 此处为文档示例，不是页面实时输出。"
+          "body": "Inspect read-only changes, collect a selection into the current pane’s Perch context folder, or check a running agent.",
+          "code": "Ctrl+Shift+E  Changes\nCtrl+Shift+A  Perch\nCtrl+Shift+S  Collect selection\nCtrl+Shift+I  Agent",
+          "note": "Changes reads git status / git diff. The Agent drawer is available only when a known agent CLI is running in the session."
         }
       ]
     },
     "command": "git clone https://github.com/fzf54122/siskin.git\ncd siskin\ncargo run --locked",
+    "setupMethods": [
+      {
+        "id": "source",
+        "label": {
+          "zh": "从源码启动",
+          "en": "Run from source"
+        },
+        "code": "git clone https://github.com/fzf54122/siskin.git\ncd siskin\ncargo run --locked",
+        "hint": {
+          "zh": "先安装 README 列出的系统构建依赖与 Rust/rustup；仓库固定 Rust 1.98.1，首次构建需联网。运行需要 Linux X11 或 Wayland 会话及可用的 Vulkan 驱动；Wayland 输入法依赖合成器支持。",
+          "en": "Install Rust/rustup and the system build dependencies in the README first. The repository pins Rust 1.98.1; the first build needs internet access. Requires Linux X11 or Wayland with a working Vulkan driver. Wayland input methods depend on compositor support."
+        }
+      },
+      {
+        "id": "installed",
+        "label": {
+          "zh": "已安装的程序",
+          "en": "Installed binary"
+        },
+        "code": "siskin",
+        "hint": {
+          "zh": "仅适用于已按 README 构建并安装本地 deb 包的机器。安装包只保证兼容构建机同代发行版；仍需 Linux 图形会话和 Vulkan 驱动，不提供 Windows 或 macOS 安装包。",
+          "en": "For machines where you have already built and installed the local deb package using the README. Packages target the same distribution generation as the build machine. Linux graphics and Vulkan are still required; no Windows or macOS installers are provided."
+        }
+      }
+    ],
     "docs": "https://github.com/fzf54122/siskin/blob/master/README.md",
-    "release": null,
     "preserve": [
       "siskin",
       "pulse-ui"
-    ]
+    ],
+    "license": "https://github.com/fzf54122/siskin/blob/master/LICENSE"
   }
 }
